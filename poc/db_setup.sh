@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Start our facts Postgres in Finch and apply db/*.sql. Safe to rerun.
+# Usage: ./poc/db_setup.sh [--recreate]
 # Passwords live in the repo-root .env (gitignored). Missing ones are generated locally.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,6 +17,13 @@ for _ in $(seq 1 30); do  # wait for Postgres
   finch exec leadership-pg pg_isready -U postgres -d leadership -q 2>/dev/null && break
   sleep 1
 done
+
+# --recreate: drop and rebuild the `leadership` database. Everything in it is rebuilt from git
+# (db/*.sql) and saved extraction runs (poc/ingest.py), so nothing is lost that can't be regenerated.
+if [ "${1:-}" = "--recreate" ]; then
+  finch exec leadership-pg psql -X -q -U postgres -d postgres -c "DROP DATABASE IF EXISTS leadership WITH (FORCE)"
+  finch exec leadership-pg psql -X -q -U postgres -d postgres -c "CREATE DATABASE leadership"
+fi
 
 # Feed passwords as psql variables on stdin so they never appear in a process list.
 {

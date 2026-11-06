@@ -11,7 +11,7 @@ Read `PROVENANCE.md` first to see what is real, synthetic, simulated or emulated
 | Corpus: 6 synthetic transcripts, D1–D6 in date order, 4 clearance levels | done, `uv run python poc/check_corpus.py` |
 | Postgres: row-level security (level or attendance), facts never overwritten, review queue, Auto-Ontology login | done, `uv run python poc/test_db.py` (36 checks) |
 | Step 1: extraction with Claude Sonnet 5.5 on Bedrock, verbatim-quote gate, scored against the answer key | done, see below |
-| Step 2: ingest into Postgres, plus a review page for non-engineers | next |
+| Step 2: ingest into Postgres, plus a review page for non-engineers | done, see below |
 | Step 3: Auto-Ontology (LiteLLM in front of Bedrock, run in Finch) | later |
 
 ## Run
@@ -26,6 +26,14 @@ uv run python poc/build_answer_key.py              # docs/scenario.md + turn anc
 uv run python poc/extract.py                       # all transcripts -> extraction/runs/<run>/   (~4 min, ~13 Bedrock calls)
 uv run python poc/extract.py --run RUN --docs D6   # add one meeting to an existing run
 uv run python poc/score_extraction.py RUN          # recall, precision, field errors, leaks
+
+# Step 2 demo (no model calls; uses the saved run)
+./poc/db_setup.sh --recreate                       # empty database (everything in it is regenerable)
+uv run python poc/ingest.py --run ext-20261106T134856 --docs D1,D2,D3,D4,D5 --baseline
+uv run python poc/demo_questions.py --as P9        # "before" answers, as Grace (director)
+uv run python poc/ingest.py --run ext-20261106T134856 --docs D6   # the new meeting arrives
+uv run python poc/review_app.py                    # http://127.0.0.1:8765, review as Luis / Elena / Karen
+uv run python poc/demo_questions.py --as P9        # "after" answers
 ```
 
 ## Step 1 results (prompt 5cc8f1411ab1, two runs of the same prompt)
@@ -40,3 +48,12 @@ uv run python poc/score_extraction.py RUN          # recall, precision, field er
 | Gate rejects / leaks | 0 / 0 | 0 / 0 |
 
 Caveat: the transcripts and the extractor are both LLMs, so these scores are likely higher than on real transcripts.
+
+## Step 2 results
+
+- **Ingest** (`poc/ingest.py`): per meeting, one transaction as `ingest_writer`. It writes the meeting, attendance, the whole transcript, 48 search chunks cut at speaker turns, and the new facts. Anything touching an earlier fact becomes a review card. Nothing earlier changes until a person approves the card.
+- **Review page** (`poc/review_app.py`): plain-sentence cards showing the new quote and the earlier quote side by side, with Approve / Keep separate / Reject and an optional note. Each reviewer acts as their own Postgres login.
+- **D6 demo**: 14 cards. Luis approved 13, and Elena rejected one VP-level card (a loose "follows up" link). Luis can't see or answer that card.
+- **Before/after answers** as Grace are in `docs/step2/answers-*.txt`, with screenshots in `docs/step2/*.png`. Pilot 12 → 20 dealers (12 marked replaced), the day-90 default is withdrawn, the harness is a launch gate, and Priya's open tasks go from 3 to 1 (security review moved to April 23).
+- **Access**: Grace doesn't see the link from the harness decision to the senior-director brainstorm idea. Ana and Luis do: Ana by attendance, Luis by level.
+- **Baseline caveat**: D1–D5 cards were auto-approved as `baseline-setup` to build history. Their events keep provenance `llm_extracted` because no person reviewed them. Only D6 changes carry provenance `reviewer`.

@@ -188,6 +188,7 @@ GRANT UPDATE (embedding, segment_title) ON kb.chunks TO ingest_writer;
 GRANT UPDATE (aliases) ON kb.topics TO ingest_writer;
 GRANT SELECT, INSERT ON review.runs, review.cards TO ingest_writer;
 GRANT UPDATE (state) ON review.runs TO ingest_writer;
+GRANT UPDATE (applied_at) ON review.cards TO ingest_writer;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA kb, review TO ingest_writer;
 
 -- Auto-Ontology: structural columns only, director rows only (RLS via its principal row).

@@ -227,7 +227,8 @@ CREATE TABLE IF NOT EXISTS review.cards (
                    CHECK (state IN ('pending', 'approved', 'kept_separate', 'rejected')),
     reviewer       text,
     note           text,
-    decided_at     timestamptz
+    decided_at     timestamptz,
+    applied_at     timestamptz                 -- set by ingest_writer once the approved change is written
 );
 
 -- Who each login is. Not readable by any login; only the access functions read it.

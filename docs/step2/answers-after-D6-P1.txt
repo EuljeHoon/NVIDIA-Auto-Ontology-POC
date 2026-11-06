@@ -1,0 +1,70 @@
+Answering as Karen Holt (ceo); meetings visible: 6
+
+Q: How many dealers are in the Service.AI pilot?
+   [REPLACED by a later decision] Conditional go: fund a 90-day pilot with 12 dealers in the Midwest and Southeast, English only, targeting early summer, subject to five conditions.
+      D2-DE3, said in ATO Steering Committee — Service.AI go/no-go, March 12, 2026:
+        “So the decision is a conditional go: we fund a ninety-day Service.AI pilot with twelve dealers
+        in the Midwest and Southeast, English only, targeting an early summer launch, subject to the
+        five conditions we just walked through.”
+      changed: replaced by a later decision in ATO Steering Committee — Service.AI follow-up, April 9, 2026 [reviewer]
+        “The Service.AI pilot expands from twelve dealers to twenty dealers, ten in the Midwest and ten
+        in the Southeast; the internal target moves from June first to June fifteenth; and the May
+        fourteenth readiness review stays as the gate.”
+      link: D2-DE3 revises D1-DE2
+      link: D6-DE1 revises D2-DE3
+   [DECIDED] The twelve named dealers (six Midwest, six Southeast) are confirmed as Service.AI pilot dealers, subject to each signing the pilot addendum before going live.
+      D4-DE4, said in VP Aftermarket & Service staff meeting — Service.AI dealer pricing and pilot dealers, March 19, 2026:
+        “So the decision is that these twelve dealers, the six Midwest and six Southeast that Hannah
+        just read out, are confirmed as the Service.AI pilot dealers, subject to each one signing the
+        pilot addendum before they go live.”
+   [DECIDED] The pilot expands from 12 to 20 dealers (10 Midwest, 10 Southeast), the internal target moves from June 1 to June 15, and the May 14 readiness review stays as the gate.
+      D6-DE1, said in ATO Steering Committee — Service.AI follow-up, April 9, 2026:
+        “The Service.AI pilot expands from twelve dealers to twenty dealers, ten in the Midwest and ten
+        in the Southeast; the internal target moves from June first to June fifteenth; and the May
+        fourteenth readiness review stays as the gate.”
+      link: D6-DE1 revises D2-DE3
+
+Q: What happens to pilot dealers after day 90?
+   [WITHDRAWN] By default, pilot dealers keep access after day ninety while the second wave is decided.
+      D2-DE10, said in ATO Steering Committee — Service.AI go/no-go, March 12, 2026:
+        “We'll decide that well before day ninety. The default is the pilot dealers keep access while we
+        decide on the second wave.”
+      changed: withdrawn in ATO Steering Committee — Service.AI follow-up, April 9, 2026 [reviewer]
+        “So to be completely clear for the record, the keep-access-after-day-ninety default from March
+        twelfth, is scrapped. It has no successor.”
+
+Q: Is the automated evaluation harness a launch gate?
+   [ADOPTED (an idea that became a decision)] Ana's automated evaluation harness, which reruns the full question and red-team sets on every prompt, model or index change and blocks release on any ungrounded numeric value, is proposed for the April 9 steering committee.
+      D5-DE1, said in GDS working session — Service.AI ideas, March 24, 2026:
+        “I want a harness that reruns the full question set and the full red-team set automatically on
+        every change, every time we touch the prompts, the model, or the index, and it blocks the
+        release if any answer contains an ungrounded numeric value.”
+      changed: replaced by a later decision in ATO Steering Committee — Service.AI follow-up, April 9, 2026 [reviewer]
+        “This adopts the proposal from the Global Data Science working session.”
+      link: D6-DE2 adopts D5-DE1
+      link: D6-A3 follows_up D5-DE1
+   [DECIDED] The automated evaluation harness becomes a launch gate that reruns the 300-question and red-team sets on every prompt, model or index change and blocks any release with an ungrounded numeric value.
+      D6-DE2, said in ATO Steering Committee — Service.AI follow-up, April 9, 2026:
+        “Decision: the automated evaluation harness is adopted as a launch gate for Service.AI; it
+        reruns the three-hundred-question set and the torque-and-pressure red-team set on every change
+        to the prompts, the model, or the content index, and it blocks any release that contains an
+        ungrounded numeric value.”
+      link: D6-DE2 adopts D5-DE1
+
+Q: What are Priya's open action items?
+   [OPEN] Negotiate the AWS commitment capped at $1.45M over three years with no model exclusivity. (due 2026-03-27)
+      D3-A1, said in ATO Executive Session — workforce, build team, cloud commitment, March 12, 2026:
+        “Priya, you negotiate the AWS commitment, the capped one-four-five with no model exclusivity,
+        and I want that done by March twenty-seventh so Marcus can fold it into the approvals.”
+   [OPEN] Complete the architecture and security review of the platform setup. (due 2026-04-23)
+      D2-A1, said in ATO Steering Committee — Service.AI go/no-go, March 12, 2026:
+        “Priya, you own the architecture and security review of the platform setup, due April second.”
+      changed: due date moved to April 23, 2026 in ATO Steering Committee — Service.AI follow-up, April 9, 2026 [reviewer]
+        “So the architecture and security review moves from April second to April twenty-third, and the
+        reason is the security team wants a proper threat model on the agent runtime and their lead was
+        out.”
+   [OPEN] Build the Tier-1 deflection model from actual pilot call data by the pilot readout. (due 2026-09-15)
+      D3-A4, said in ATO Executive Session — workforce, build team, cloud commitment, March 12, 2026:
+        “And Priya, you also own building the Tier-1 deflection model from the actual pilot data, due by
+        the readout, September fifteenth.”
+

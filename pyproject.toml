@@ -5,6 +5,7 @@ description = "Leadership meeting transcripts -> facts in Postgres with clearanc
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "boto3>=1.40",
+    "psycopg[binary]>=3.2",
 ]
 
 [tool.uv]
