@@ -1,0 +1,27 @@
+run obsolete/ext-20261106T125025
+  D1: facts recall 12/12 (100%)  precision 12/12 (100%) | changes 0/0 | links 0/0
+  D2: facts recall 21/22 (95%)  precision 21/21 (100%) | changes 0/1 | links 0/1
+  D3: facts recall 11/11 (100%)  precision 11/11 (100%) | changes 0/0 | links 0/0
+  D4: facts recall 10/10 (100%)  precision 10/10 (100%) | changes 1/1 | links 0/0
+  D5: facts recall 6/6 (100%)  precision 6/6 (100%) | changes 0/0 | links 0/0
+  D6: facts recall 7/7 (100%)  precision 7/7 (100%) | changes 10/11 | links 1/2
+TOTAL facts    recall 67/68 (99%)  precision 67/67 (100%)
+TOTAL changes  recall 11/13 (85%)  precision 11/11 (100%)
+TOTAL links    recall 1/3 (33%)  precision 1/3 (33%)
+TOTAL fields   2 errors across 67 matched facts
+gate rejects   9   leaks 0
+
+missed:
+  DE10 decision in D2 at ['00:47:26']
+  change D2: DE2 status=['revised']
+  link D2: DE3 revises DE2
+  change D6: DE21 status=['revised', 'decided']
+  link D6: DE25 revises DE3
+
+false_positives:
+  link D6: A25 follows_up DE19
+  link D6: A28 follows_up DE19
+
+field_errors:
+  X4 (D2-DE11) status: got 'proposed', want 'decided'
+  DE11 (D2-DE12) status: got 'proposed', want 'decided'

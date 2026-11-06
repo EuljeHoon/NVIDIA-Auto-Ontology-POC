@@ -1,34 +1,42 @@
-# Leadership docs PoC: structured-first retrieval with clearance levels
+# Leadership meeting PoC: transcripts to facts, with clearance levels
 
-An agent answers questions over leadership meeting documents and cites the exact passage, and users only see what their clearance allows.
-Facts (decisions, action items, risks, topics, people, meetings) live in SQL tables, and each fact points to its source chunk.
-The planner maps the question onto an ontology, runs SQL, then keyword-searches only the chunks those facts came from.
-`build/index.html` has two modes. Ingestion replays, per document, how it becomes rows: parse, LLM extraction (simulated), clearance split, ontology compile (emulated). Question answering replays each planner step on the schema graph, with a plain-language what and why per step, and ends on the highlighted quote.
+An agent answers questions over leadership meeting transcripts, cites the exact passage, and shows each user only what their clearance allows. Facts (decisions, proposals, action items, risks) live in Postgres. Each fact points to a verbatim quote in the full transcript. Later meetings change facts by adding events and never overwrite them.
+
+Read `PROVENANCE.md` first to see what is real, synthetic, simulated or emulated. Auto-Ontology has **not** run yet. The old emulated PoC is frozen in `legacy/` and at git tag `v0-emulated`.
+
+## Status
+
+| Step | State |
+|---|---|
+| Corpus: 6 synthetic transcripts, D1–D6 in date order, 4 clearance levels | done, `uv run python poc/check_corpus.py` |
+| Postgres: row-level security (level or attendance), facts never overwritten, review queue, Auto-Ontology login | done, `uv run python poc/test_db.py` (36 checks) |
+| Step 1: extraction with Claude Sonnet 5.5 on Bedrock, verbatim-quote gate, scored against the answer key | done, see below |
+| Step 2: ingest into Postgres, plus a review page for non-engineers | next |
+| Step 3: Auto-Ontology (LiteLLM in front of Bedrock, run in Finch) | later |
 
 ## Run
 
+All Python runs through uv (`uv sync` once). Bedrock uses AWS profile `gdsdev` in `us-east-1`.
+
 ```
-python3 poc/ingest.py                 # corpus/ + extraction/facts.json -> build/db/{director,vp,c_suite}.sqlite
-python3 poc/ask.py --as P6 "What are Priya's open action items?"   # prints the trace; omit the question for all demo questions
-python3 poc/build_viz.py              # build/index.html, every persona x demo question precomputed
-python3 poc/check.py                  # assert-based checks
-uv run --with playwright python poc/screenshot.py   # headless check of both modes -> build/screenshot-qa.png, build/screenshot-ingest.png
+./poc/db_setup.sh                                  # Postgres in Finch on 127.0.0.1:55432; passwords go to .env
+uv run python poc/test_db.py                       # access-rule tests on a throwaway database
+uv run python poc/check_corpus.py                  # transcript format and restricted-content checks
+uv run python poc/build_answer_key.py              # docs/scenario.md + turn anchors -> extraction/answer_key.json
+uv run python poc/extract.py                       # all transcripts -> extraction/runs/<run>/   (~4 min, ~13 Bedrock calls)
+uv run python poc/extract.py --run RUN --docs D6   # add one meeting to an existing run
+uv run python poc/score_extraction.py RUN          # recall, precision, field errors, leaks
 ```
-Every script takes `--root DIR` to run against another corpus (same layout). Python stdlib only. The page loads Cytoscape.js from unpkg.
-Personas: P1 Elena Park (c_suite), P4 David Okafor (vp), P6 Luis Moreno (director).
 
-## Emulated vs real
+## Step 1 results (prompt 5cc8f1411ab1, two runs of the same prompt)
 
-- Emulated: NVIDIA Auto-Ontology. `ontology.json` is hand-written in its shape (terms with synonyms, attributes as SQL predicates, relationships). The planner in `poc/ask.py` imitates its steps deterministically, with no LLM. The steps are classify intent, map terms, validate values, write SQL, and execute.
-- Simulated: the LLM fact extraction (`extraction/facts.json` is given, not produced here).
-- Real: SQLite, FTS5 with bm25 ranking, the SQL that runs, and access enforcement.
+| | Run ext-…134854 | Run ext-…134856 |
+|---|---|---|
+| Facts found (68 expected) | 67 (99%) | 67 (99%) |
+| Facts correct | 93% | 97% |
+| Changes to earlier facts (13 expected) | 13, all correct | 13, all correct |
+| Cross-meeting links (3 expected) | 3 found, 50% correct | 3 found, 43% correct |
+| Wrong owner, date, severity or status | 3 | 2 |
+| Gate rejects / leaks | 0 / 0 | 0 / 0 |
 
-## Layers
-
-1. **Access.** Ingest writes one SQLite file per clearance holding only rows at or below it. The planner opens only the caller's file, read-only. A wrong query cannot reach restricted rows.
-2. **Ontology.** Terms, attributes, and intents map words to tables and columns. Relationships form the schema graph.
-3. **Facts.** `decisions`, `action_items`, and `risks`, each row with `source_chunk`, `quote`, and `classification`.
-4. **Evidence.** `chunks` plus the `chunks_fts` FTS5 index. Search is restricted to the facts' source chunks. If there are no facts, a fallback search runs over all permitted chunks and requires every keyword to match.
-5. **Trace.** Each step lists the nodes and edges it lights (`nodes`, `edges`, `soft` for available but unmatched), a `what` and `why` sentence, and structured `matches` (concept, attribute, value, evidence) or `hops` (join path, one per SQL JOIN line). The UI dims everything else.
-
-Limits: synonym matching is exact phrase matching, people are visible at every level, and the page embeds all personas' traces (a real deployment serves only the caller's).
+Caveat: the transcripts and the extractor are both LLMs, so these scores are likely higher than on real transcripts.

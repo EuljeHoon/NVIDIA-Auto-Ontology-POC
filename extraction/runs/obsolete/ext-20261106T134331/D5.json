@@ -1,0 +1,186 @@
+{
+ "provenance": {
+  "kind": "llm_extracted",
+  "generator": "poc/extract.py",
+  "run_id": "ext-20261106T134331",
+  "model_id": "us.anthropic.claude-sonnet-5-5",
+  "prompt_sha": "5fb2080e2b7b",
+  "git_commit": "6d70756-dirty",
+  "created_at": "2026-11-06T13:47:46-05:00",
+  "input_sha256": "da71226ac720d5c076d1b42374c5f2a325be8f12d5e759a815b13f0fa895d34b"
+ },
+ "doc_id": "D5",
+ "meeting": {
+  "meeting_id": "M5",
+  "title": "GDS working session — Service.AI ideas",
+  "date": "2026-03-24",
+  "level": "senior_director",
+  "attendees": [
+   "Luis Moreno",
+   "Ana Costa",
+   "Tomás Rivera"
+  ]
+ },
+ "segments": [
+  {
+   "start": "00:00:03",
+   "title": "Framing and status of pilot"
+  },
+  {
+   "start": "00:03:11",
+   "title": "Automated evaluation harness idea"
+  },
+  {
+   "start": "00:07:59",
+   "title": "Model-year coverage risk"
+  },
+  {
+   "start": "00:12:59",
+   "title": "French pilot in Quebec idea"
+  },
+  {
+   "start": "00:17:04",
+   "title": "Parts catalog link idea"
+  },
+  {
+   "start": "00:19:37",
+   "title": "Escalation summary idea"
+  },
+  {
+   "start": "00:23:14",
+   "title": "Capacity and content audit"
+  },
+  {
+   "start": "00:24:46",
+   "title": "Wrap-up: ideas, not decisions"
+  },
+  {
+   "start": "00:28:00",
+   "title": "Grounding rules for the harness"
+  }
+ ],
+ "facts": [
+  {
+   "id": "D5-DE1",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Ana proposes an automated harness that reruns the full question and red-team sets on every prompt, model or index change and blocks release on any ungrounded numeric value; not decided, to be taken to the April 9 steering committee.",
+   "status": "proposed",
+   "proposed_by": "Ana Costa",
+   "topic": "Safety guardrails",
+   "quote": "I want a harness that reruns the full question set and the full red-team set automatically on every change, every time we touch the prompts, the model, or the index, and it blocks the release if any answer contains an ungrounded numeric value.",
+   "quote_start": 3777,
+   "quote_end": 4020
+  },
+  {
+   "id": "D5-DE2",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Luis floats adding two Quebec dealers to the pilot running in French; left open and not recommended because French manuals lag English by up to a revision.",
+   "status": "proposed",
+   "proposed_by": "Luis Moreno",
+   "topic": "Pilot scope",
+   "quote": "I want to float adding two Quebec dealers to the pilot, running in French.",
+   "quote_start": 12734,
+   "quote_end": 12808
+  },
+  {
+   "id": "D5-DE3",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Tomás proposes linking the diagnosis to the parts catalog so the assistant gives the part number; parked for phase two, not part of the pilot.",
+   "status": "proposed",
+   "proposed_by": "Tomás Rivera",
+   "topic": "Pilot scope",
+   "quote": "So my idea is, link the diagnosis to the parts catalog so it gives you the part number.",
+   "quote_start": 16846,
+   "quote_end": 16933
+  },
+  {
+   "id": "D5-DE4",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Tomás proposes that the assistant auto-drafts an escalation summary for the Technical Support agent; he will think it through and no deadline is set.",
+   "status": "proposed",
+   "proposed_by": "Tomás Rivera",
+   "topic": "Operations and capacity",
+   "quote": "My idea is, when it escalates, have the assistant auto-draft an escalation summary for the Technical Support agent.",
+   "quote_start": 19075,
+   "quote_end": 19190
+  },
+  {
+   "id": "D5-DE5",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Ana proposes that for the pilot a number counts as grounded only if it appears verbatim with the same value and unit in a cited passage, so unit conversions fail the harness.",
+   "status": "proposed",
+   "proposed_by": "Ana Costa",
+   "topic": "Safety guardrails",
+   "quote": "Grounded means the number appears verbatim, same value, same unit, in a cited passage.",
+   "quote_start": 29980,
+   "quote_end": 30066
+  },
+  {
+   "id": "D5-A1",
+   "kind": "action_item",
+   "doc": "D5",
+   "level": "senior_director",
+   "owner": "Ana Costa",
+   "task": "Write a one-page proposal for the automated evaluation harness (what it reruns, what it blocks, rough cost) for Luis to take to the April 9 steering committee.",
+   "due": "2026-04-03",
+   "topic": "Safety guardrails",
+   "quote": "April third, yes. One page, the harness, what it reruns, what it blocks, the rough cost.",
+   "quote_start": 12161,
+   "quote_end": 12249
+  },
+  {
+   "id": "D5-R1",
+   "kind": "risk",
+   "doc": "D5",
+   "level": "senior_director",
+   "description": "A question set built from call logs under-represents model-year mixing because technicians rarely call about it, so the evaluation could look clean while the most dangerous failure, pulling a spec from the wrong model year, goes untested.",
+   "severity": "medium",
+   "raised_by": "Ana Costa",
+   "topic": "Knowledge article quality",
+   "mitigation": "Hand-write adversarial model-year questions and make asking for the year or serial before giving a number a pass condition in the red-team set.",
+   "quote": "A question set built from call logs under-represents model-year mixing, because technicians rarely call about it, so our evaluation could look clean while the most dangerous failure, pulling a spec from the wrong model year, goes untested.",
+   "quote_start": 8374,
+   "quote_end": 8613
+  }
+ ],
+ "changes": [
+  {
+   "target": "D2-A14",
+   "change": "status",
+   "new_value": "done",
+   "reason": "Tomás confirmed the call notes were pulled with customer names stripped and delivered.",
+   "quote": "We did. Last quarter's call notes, we stripped the customer names out before anything left the contact center, so what you've got is the question and the resolution, no names, no dealer identifiers either where we could catch them.",
+   "quote_start": 2429,
+   "quote_end": 2660,
+   "doc": "D5",
+   "level": "senior_director",
+   "pass": "senior_director"
+  }
+ ],
+ "links": [
+  {
+   "from": "D5-A1",
+   "relation": "follows_up",
+   "to": "D2-DE13",
+   "quote": "And it ties straight to the condition. The steering committee said zero ungrounded numbers.",
+   "quote_start": 5031,
+   "quote_end": 5122,
+   "from_kind": "action_item",
+   "to_kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "pass": "senior_director"
+  }
+ ],
+ "rejected": []
+}

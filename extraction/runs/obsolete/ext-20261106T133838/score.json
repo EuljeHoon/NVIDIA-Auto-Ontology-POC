@@ -1,0 +1,215 @@
+{
+ "docs": {
+  "D1": {
+   "facts": [
+    12,
+    12,
+    12
+   ],
+   "changes": [
+    0,
+    0,
+    0
+   ],
+   "links": [
+    0,
+    0,
+    0
+   ]
+  },
+  "D2": {
+   "facts": [
+    20,
+    22,
+    20
+   ],
+   "changes": [
+    0,
+    1,
+    0
+   ],
+   "links": [
+    0,
+    1,
+    1
+   ]
+  },
+  "D3": {
+   "facts": [
+    11,
+    11,
+    11
+   ],
+   "changes": [
+    0,
+    0,
+    0
+   ],
+   "links": [
+    0,
+    0,
+    0
+   ]
+  },
+  "D4": {
+   "facts": [
+    10,
+    10,
+    10
+   ],
+   "changes": [
+    1,
+    1,
+    1
+   ],
+   "links": [
+    0,
+    0,
+    0
+   ]
+  },
+  "D5": {
+   "facts": [
+    6,
+    6,
+    6
+   ],
+   "changes": [
+    0,
+    0,
+    0
+   ],
+   "links": [
+    0,
+    0,
+    0
+   ]
+  },
+  "D6": {
+   "facts": [
+    7,
+    7,
+    7
+   ],
+   "changes": [
+    10,
+    11,
+    10
+   ],
+   "links": [
+    2,
+    2,
+    3
+   ]
+  }
+ },
+ "missed": [
+  "DE10 decision in D2 at ['00:47:26']",
+  "DE11 decision in D2 at ['00:55:18']",
+  "change D2: DE2 status=['revised']",
+  "link D2: DE3 revises DE2",
+  "change D6: DE11 status=['scrapped']"
+ ],
+ "false_positives": [
+  "link D2: DE3 confirms DE2",
+  "link D6: A28 follows_up DE19"
+ ],
+ "field_errors": [
+  "X4 (D2-DE10) status: got 'proposed', want 'decided'"
+ ],
+ "leaks": [],
+ "rejected": 0,
+ "facts": {
+  "matched": 66,
+  "required": 68,
+  "extracted": 66
+ },
+ "changes": {
+  "matched": 11,
+  "required": 13,
+  "extracted": 11
+ },
+ "links": {
+  "matched": 2,
+  "required": 3,
+  "extracted": 4
+ },
+ "mapping": {
+  "D1-R6": "R6",
+  "D1-R5": "R5",
+  "D1-R4": "R4",
+  "D1-R3": "R3",
+  "D1-R2": "R2",
+  "D1-R1": "R1",
+  "D1-A4": "A4",
+  "D1-A3": "A3",
+  "D1-A2": "A2",
+  "D1-A1": "A1",
+  "D1-DE2": "DE2",
+  "D1-DE1": "DE1",
+  "D1-DE4": "X2",
+  "D1-DE3": "X1",
+  "D2-R2": "R8",
+  "D2-R1": "R9",
+  "D2-A9": "A12",
+  "D2-A8": "A11",
+  "D2-A7": "A15",
+  "D2-A6": "A10",
+  "D2-A5": "A9",
+  "D2-A4": "A8",
+  "D2-A3": "A7",
+  "D2-A2": "A6",
+  "D2-A12": "A14",
+  "D2-A11": "A13",
+  "D2-A1": "A5",
+  "D2-A10": "X8",
+  "D2-DE7": "DE3",
+  "D2-DE6": "DE9",
+  "D2-DE5": "DE8",
+  "D2-DE4": "DE7",
+  "D2-DE3": "DE5",
+  "D2-DE2": "DE6",
+  "D2-DE1": "DE4",
+  "D2-R3": "X10",
+  "D2-DE9": "X5",
+  "D2-DE8": "X7",
+  "D2-A13": "X9",
+  "D2-DE10": "X4",
+  "D3-R2": "R11",
+  "D3-R1": "R10",
+  "D3-A4": "A19",
+  "D3-A3": "A18",
+  "D3-A2": "A17",
+  "D3-A1": "A16",
+  "D3-DE5": "DE16",
+  "D3-DE4": "DE15",
+  "D3-DE3": "DE14",
+  "D3-DE2": "DE13",
+  "D3-DE1": "DE12",
+  "D4-R1": "R12",
+  "D4-A4": "A23",
+  "D4-A3": "A22",
+  "D4-A2": "A21",
+  "D4-A1": "A20",
+  "D4-DE5": "DE27",
+  "D4-DE4": "DE19",
+  "D4-DE3": "DE20",
+  "D4-DE2": "DE18",
+  "D4-DE1": "DE17",
+  "D4-DE6": "DE28",
+  "D5-R1": "R13",
+  "D5-DE4": "DE24",
+  "D5-DE3": "DE23",
+  "D5-DE2": "DE22",
+  "D5-DE1": "DE21",
+  "D5-A1": "A24",
+  "D6-R1": "R14",
+  "D6-A4": "A28",
+  "D6-A3": "A27",
+  "D6-A2": "A26",
+  "D6-A1": "A25",
+  "D6-DE2": "DE26",
+  "D6-DE1": "DE25",
+  "D6-DE3": "X11"
+ }
+}

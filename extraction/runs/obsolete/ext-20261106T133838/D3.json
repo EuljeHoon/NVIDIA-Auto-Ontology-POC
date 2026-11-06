@@ -1,0 +1,200 @@
+{
+ "provenance": {
+  "kind": "llm_extracted",
+  "generator": "poc/extract.py",
+  "run_id": "ext-20261106T133838",
+  "model_id": "us.anthropic.claude-sonnet-5-5",
+  "prompt_sha": "ffe621e02d6d",
+  "git_commit": "6d70756-dirty",
+  "created_at": "2026-11-06T13:40:34-05:00",
+  "input_sha256": "8de40a569d48d1559205b9aa1817f5d20a3324596fa38b59f18acd2017d3e973"
+ },
+ "doc_id": "D3",
+ "meeting": {
+  "meeting_id": "M3",
+  "title": "ATO Executive Session — workforce, build team, cloud commitment",
+  "date": "2026-03-12",
+  "level": "ceo",
+  "attendees": [
+   "Karen Holt",
+   "Elena Park",
+   "Marcus Webb",
+   "Priya Nair"
+  ]
+ },
+ "segments": [
+  {
+   "start": "00:00:03",
+   "title": "Confidentiality and steering recap"
+  },
+  {
+   "start": "00:01:59",
+   "title": "Tier-1 workforce plan"
+  },
+  {
+   "start": "00:11:28",
+   "title": "Workforce plan embargo and risks"
+  },
+  {
+   "start": "00:14:55",
+   "title": "GDS build team and ceiling"
+  },
+  {
+   "start": "00:20:34",
+   "title": "AWS cloud commitment"
+  },
+  {
+   "start": "00:23:32",
+   "title": "Central contingency and year-one cap"
+  },
+  {
+   "start": "00:26:12",
+   "title": "Risk recap, owners and dates"
+  }
+ ],
+ "facts": [
+  {
+   "id": "D3-DE1",
+   "kind": "decision",
+   "doc": "D3",
+   "level": "ceo",
+   "summary": "Tier-1 support goes from 64 to 46 roles by end of Q2 2027 with no involuntary separations, via 8 contractor seats not renewed, 6 redeployed, 4 through attrition with a backfill freeze from October 1, 2026, and nothing changing during the pilot.",
+   "status": "decided",
+   "topic": "Tier-1 workforce plan",
+   "quote": "The Tier-1 support organization goes from sixty-four roles to forty-six roles by the end of Q2 2027, with no involuntary separations.",
+   "quote_start": 10132,
+   "quote_end": 10265
+  },
+  {
+   "id": "D3-DE2",
+   "kind": "decision",
+   "doc": "D3",
+   "level": "ceo",
+   "summary": "The workforce plan is embargoed until the pilot readout targeted for 2026-09-15, with only Tomás Rivera briefed in person after the May 14 readiness review.",
+   "status": "decided",
+   "topic": "Workforce plan embargo",
+   "quote": "The workforce plan is embargoed until the pilot readout, which we're targeting for September fifteenth, 2026. Until that readout, this plan does not exist outside this room.",
+   "quote_start": 12428,
+   "quote_end": 12601
+  },
+  {
+   "id": "D3-DE3",
+   "kind": "decision",
+   "doc": "D3",
+   "level": "ceo",
+   "summary": "Global Data Science adds four contract engineers for nine months and two permanent hires, with a $1.1 million pilot build ceiling and the two extra contractors deferred until after launch if the plan runs over.",
+   "status": "decided",
+   "topic": "GDS capacity and operations",
+   "quote": "The decision on the build team is that Global Data Science adds four contract engineers for nine months and two permanent hires, an MLOps engineer and an evaluation lead, on top of the four existing team members assigned to Service.AI, with five staying on forecasting and parts.",
+   "quote_start": 19387,
+   "quote_end": 19666
+  },
+  {
+   "id": "D3-DE4",
+   "kind": "decision",
+   "doc": "D3",
+   "level": "ceo",
+   "summary": "Any AWS spend commitment is capped at $1.45 million over three years with no model exclusivity.",
+   "status": "decided",
+   "topic": "Cloud commitment",
+   "quote": "The decision is that any AWS spend commitment is capped at one point four five million dollars over three years, and it carries no model exclusivity.",
+   "quote_start": 22725,
+   "quote_end": 22874
+  },
+  {
+   "id": "D3-DE5",
+   "kind": "decision",
+   "doc": "D3",
+   "level": "ceo",
+   "summary": "Create a $350,000 central contingency outside project lines released only with both Elena and Marcus signing, and cap year-one program exposure at $2.25 million including it.",
+   "status": "decided",
+   "topic": "Cost overrun",
+   "quote": "The decision is a central contingency of three hundred and fifty thousand dollars, held outside the project lines, and any release from it requires both Elena and Marcus to approve, two signatures. And the year-one exposure for the whole program is capped at two point two five million dollars, inclusive of that contingency.",
+   "quote_start": 25223,
+   "quote_end": 25548
+  },
+  {
+   "id": "D3-A1",
+   "kind": "action_item",
+   "doc": "D3",
+   "level": "ceo",
+   "owner": "Priya Nair",
+   "task": "Negotiate the AWS commitment capped at $1.45 million over three years with no model exclusivity.",
+   "due": "2026-03-27",
+   "topic": "Cloud commitment",
+   "quote": "Priya, you negotiate the AWS commitment, the capped one-four-five with no model exclusivity, and I want that done by March twenty-seventh so Marcus can fold it into the approvals.",
+   "quote_start": 28037,
+   "quote_end": 28216
+  },
+  {
+   "id": "D3-A2",
+   "kind": "action_item",
+   "doc": "D3",
+   "level": "ceo",
+   "owner": "Marcus Webb",
+   "task": "Set up the $350,000 central contingency with two-signature release.",
+   "due": "2026-03-31",
+   "topic": "Cost overrun",
+   "quote": "Marcus, you set up the central contingency, the three-fifty with the two-signature release, by March thirty-first.",
+   "quote_start": 28290,
+   "quote_end": 28404
+  },
+  {
+   "id": "D3-A3",
+   "kind": "action_item",
+   "doc": "D3",
+   "level": "ceo",
+   "owner": "Elena Park",
+   "task": "Brief Tomás Rivera on the workforce plan in person and in confidence after the May 14 readiness review.",
+   "due": "2026-05-20",
+   "topic": "Workforce plan embargo",
+   "quote": "Elena, you brief Tomás on the workforce plan, in person and in confidence, by May twentieth.",
+   "quote_start": 28511,
+   "quote_end": 28603
+  },
+  {
+   "id": "D3-A4",
+   "kind": "action_item",
+   "doc": "D3",
+   "level": "ceo",
+   "owner": "Priya Nair",
+   "task": "Build a Tier-1 call deflection model grounded in actual pilot data by the pilot readout.",
+   "due": "2026-09-15",
+   "topic": "Tier-1 workforce plan",
+   "quote": "And Priya, you also own building the Tier-1 deflection model from the actual pilot data, due by the readout, September fifteenth.",
+   "quote_start": 28922,
+   "quote_end": 29051
+  },
+  {
+   "id": "D3-R1",
+   "kind": "risk",
+   "doc": "D3",
+   "level": "ceo",
+   "description": "If the workforce plan leaks before the September readout, experienced Tier-1 agents leave early and the company loses the people needed for the escalation desk.",
+   "severity": "high",
+   "raised_by": "Marcus Webb",
+   "topic": "Workforce plan embargo",
+   "mitigation": "Embargo until the readout plus an in-person brief to Tomás Rivera; keep knowledge to four people.",
+   "quote": "If the workforce plan leaks before we're ready, the most experienced agents leave early, voluntarily, ahead of any change.",
+   "quote_start": 11498,
+   "quote_end": 11620
+  },
+  {
+   "id": "D3-R2",
+   "kind": "risk",
+   "doc": "D3",
+   "level": "ceo",
+   "description": "The 25 to 30 percent call deflection assumption behind the 46-role target is borrowed from other industries and may not hold for dealers, so backfill could be frozen on a team that was needed.",
+   "severity": "medium",
+   "raised_by": "Priya Nair",
+   "topic": "Tier-1 workforce plan",
+   "mitigation": "Plan is embargoed and reversible until September, and a deflection model is built from pilot data before the readout.",
+   "quote": "The whole eighteen-role number hangs off the twenty-five-to-thirty percent deflection assumption, and that assumption may simply not hold for our dealers.",
+   "quote_start": 11933,
+   "quote_end": 12087
+  }
+ ],
+ "changes": [],
+ "links": [],
+ "rejected": []
+}

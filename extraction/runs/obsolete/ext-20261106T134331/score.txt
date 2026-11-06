@@ -1,0 +1,44 @@
+run obsolete/ext-20261106T134331
+  D1: facts recall 12/12 (100%)  precision 12/15 (80%) | changes 0/0 | links 0/0
+  D2: facts recall 20/22 (91%)  precision 20/25 (80%) | changes 1/1 | links 1/1
+  D3: facts recall 11/11 (100%)  precision 11/13 (85%) | changes 0/0 | links 0/0
+  D4: facts recall 10/10 (100%)  precision 10/11 (91%) | changes 1/1 | links 0/0
+  D5: facts recall 6/6 (100%)  precision 6/7 (86%) | changes 0/0 | links 0/0
+  D6: facts recall 7/7 (100%)  precision 7/8 (88%) | changes 11/11 | links 1/2
+TOTAL facts    recall 66/68 (97%)  precision 66/79 (84%)
+TOTAL changes  recall 13/13 (100%)  precision 13/16 (81%)
+TOTAL links    recall 2/3 (67%)  precision 2/7 (29%)
+TOTAL fields   2 errors across 66 matched facts
+gate rejects   0   leaks 0
+
+missed:
+  DE5 decision in D2 at ['00:25:57', '00:30:45']
+  DE10 decision in D2 at ['00:47:26']
+  link D6: DE25 revises DE3
+
+false_positives:
+  D1-DE3 decision: Service.AI users are dealer technicians only, not field engineers, customers or owner-operators.
+  D1-DE4 decision: Design rule: the assistant never generates a numeric specification and quotes values from the manual with page and revision, or says it cannot 
+  D1-DE7 decision: The pre-read will contain no dealer pricing and no support headcount numbers, not even ranges.
+  D2-DE5 decision: Use one general disclaimer line at sign-in and in the terms, not a disclaimer on every answer, with the citation serving as the per-answer safe
+  D2-DE7 decision: Set a hard monthly cost cap with alerts before it is reached, degrading gracefully to manual search and Technical Support at the ceiling.
+  D2-DE9 decision: Pricing options go to the VP staff meeting and nothing about pricing goes to dealers until a decision is made.
+  D2-DE12 decision: The project team plans internally to June 1 while externally the launch is described only as early summer.
+  D2-A14 action_item: Have someone pull last quarter's call notes with customer names stripped to seed the test set.
+  D3-DE3 decision: GDS adds four contract engineers for nine months and two permanent hires (MLOps engineer and evaluation lead) on top of four existing staff, wi
+  D3-DE6 decision: A $350,000 central contingency is held outside project lines and release requires both Elena Park and Marcus Webb to approve.
+  D4-DE7 decision: Each pilot dealer's champion must be a daily Bobcat Direct user, as a dealer selection criterion.
+  change D4: ?D1-DE3 status=revised (Service managers with named accounts are now included as use)
+  D5-DE5 decision: Ana proposes that for the pilot a number counts as grounded only if it appears verbatim with the same value and unit in a cited passage, so uni
+  change D5: ?D2-A14 status=done (Tomás confirmed the call notes were pulled with customer nam)
+  link D5: A24 follows_up DE9
+  D6-DE1 decision: The pilot expands from 12 to 20 dealers, 10 in the Midwest and 10 in the Southeast, because 12 cannot reliably detect the 15% time-to-diagnose 
+  change D6: ?D2-DE12 status=revised (Internal target moved from June 1 to June 15.)
+  link D6: ?D6-DE1 revises DE3
+  link D6: DE25 revises ?D2-DE12
+  link D6: ?D6-DE1 follows_up DE19
+  link D6: A28 follows_up DE19
+
+field_errors:
+  X3 (D1-DE6) status: got 'decided', want 'proposed'
+  X4 (D2-DE6) status: got 'proposed', want 'decided'

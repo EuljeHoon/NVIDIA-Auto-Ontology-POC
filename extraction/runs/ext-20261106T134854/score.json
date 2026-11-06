@@ -1,0 +1,221 @@
+{
+ "docs": {
+  "D1": {
+   "facts": [
+    12,
+    12,
+    13
+   ],
+   "changes": [
+    0,
+    0,
+    0
+   ],
+   "links": [
+    0,
+    0,
+    0
+   ]
+  },
+  "D2": {
+   "facts": [
+    21,
+    22,
+    23
+   ],
+   "changes": [
+    1,
+    1,
+    1
+   ],
+   "links": [
+    1,
+    1,
+    2
+   ]
+  },
+  "D3": {
+   "facts": [
+    11,
+    11,
+    11
+   ],
+   "changes": [
+    0,
+    0,
+    0
+   ],
+   "links": [
+    0,
+    0,
+    0
+   ]
+  },
+  "D4": {
+   "facts": [
+    10,
+    10,
+    11
+   ],
+   "changes": [
+    1,
+    1,
+    1
+   ],
+   "links": [
+    0,
+    0,
+    0
+   ]
+  },
+  "D5": {
+   "facts": [
+    6,
+    6,
+    7
+   ],
+   "changes": [
+    0,
+    0,
+    0
+   ],
+   "links": [
+    0,
+    0,
+    1
+   ]
+  },
+  "D6": {
+   "facts": [
+    7,
+    7,
+    7
+   ],
+   "changes": [
+    11,
+    11,
+    11
+   ],
+   "links": [
+    2,
+    2,
+    3
+   ]
+  }
+ },
+ "missed": [
+  "DE10 decision in D2 at ['00:47:26']"
+ ],
+ "false_positives": [
+  "D1-DE4 decision: Design rule: the assistant never generates a numeric specification itself and only quotes values from the manual with page and revision matched to model and serial range.",
+  "D2-DE13 decision: Service.AI is for dealer technicians only for now, not field service engineers, customers or owner-operators.",
+  "D2-R3 risk: Technical Support has no spare people to re-validate old knowledge articles.",
+  "link D2: DE5 confirms ?D1-DE4",
+  "D4-DE7 decision: Each pilot dealer's champion must be a daily Bobcat Direct user, and Hannah will make this a selection criterion.",
+  "D5-DE5 decision: For grounding, a number counts as grounded only if it appears verbatim with the same value and unit in a cited passage, so unit conversions are forbidden in the pilot and treated as ungrounded; this goes into the one-pager as a proposed rule.",
+  "link D5: A24 follows_up A9",
+  "link D6: A25 follows_up A12"
+ ],
+ "field_errors": [
+  "X3 (D1-DE6) status: got 'decided', want 'proposed'",
+  "X4 (D2-DE6) status: got 'proposed', want 'decided'",
+  "R8 (D2-R2) severity: got 'high', want 'medium'"
+ ],
+ "leaks": [],
+ "rejected": 0,
+ "facts": {
+  "matched": 67,
+  "required": 68,
+  "extracted": 72
+ },
+ "changes": {
+  "matched": 13,
+  "required": 13,
+  "extracted": 13
+ },
+ "links": {
+  "matched": 3,
+  "required": 3,
+  "extracted": 6
+ },
+ "mapping": {
+  "D1-R6": "R6",
+  "D1-R5": "R5",
+  "D1-R4": "R4",
+  "D1-R3": "R3",
+  "D1-R2": "R2",
+  "D1-R1": "R1",
+  "D1-A4": "A4",
+  "D1-A3": "A3",
+  "D1-A2": "A2",
+  "D1-A1": "A1",
+  "D1-DE2": "DE2",
+  "D1-DE1": "DE1",
+  "D1-DE5": "X2",
+  "D1-DE3": "X1",
+  "D1-DE6": "X3",
+  "D2-R1": "R9",
+  "D2-A9": "A12",
+  "D2-A8": "A11",
+  "D2-A7": "A15",
+  "D2-A6": "A10",
+  "D2-A5": "A9",
+  "D2-A4": "A8",
+  "D2-A3": "A7",
+  "D2-A2": "A6",
+  "D2-A12": "A14",
+  "D2-A11": "A13",
+  "D2-A1": "A5",
+  "D2-A10": "X8",
+  "D2-R2": "R8",
+  "D2-DE9": "DE9",
+  "D2-DE7": "DE8",
+  "D2-DE5": "DE7",
+  "D2-DE3": "DE5",
+  "D2-DE2": "DE6",
+  "D2-DE12": "DE11",
+  "D2-DE10": "DE3",
+  "D2-DE1": "DE4",
+  "D2-R4": "X10",
+  "D2-DE8": "X5",
+  "D2-DE4": "X6",
+  "D2-DE11": "X7",
+  "D2-A13": "X9",
+  "D2-DE6": "X4",
+  "D3-R2": "R11",
+  "D3-R1": "R10",
+  "D3-A4": "A19",
+  "D3-A3": "A18",
+  "D3-A2": "A17",
+  "D3-A1": "A16",
+  "D3-DE5": "DE16",
+  "D3-DE4": "DE15",
+  "D3-DE3": "DE14",
+  "D3-DE2": "DE13",
+  "D3-DE1": "DE12",
+  "D4-R1": "R12",
+  "D4-A4": "A23",
+  "D4-A3": "A22",
+  "D4-A2": "A21",
+  "D4-A1": "A20",
+  "D4-DE5": "DE27",
+  "D4-DE4": "DE19",
+  "D4-DE3": "DE20",
+  "D4-DE2": "DE18",
+  "D4-DE1": "DE17",
+  "D4-DE6": "DE28",
+  "D5-R1": "R13",
+  "D5-DE4": "DE24",
+  "D5-DE3": "DE23",
+  "D5-DE2": "DE22",
+  "D5-DE1": "DE21",
+  "D5-A1": "A24",
+  "D6-R1": "R14",
+  "D6-A4": "A28",
+  "D6-A3": "A27",
+  "D6-A2": "A26",
+  "D6-A1": "A25",
+  "D6-DE2": "DE26",
+  "D6-DE1": "DE25"
+ }
+}

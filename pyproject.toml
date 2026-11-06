@@ -1,0 +1,11 @@
+[project]
+name = "leadership-poc"
+version = "0.2.0"
+description = "Leadership meeting transcripts -> facts in Postgres with clearance levels; Auto-Ontology as semantic layer"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "boto3>=1.40",
+]
+
+[tool.uv]
+package = false

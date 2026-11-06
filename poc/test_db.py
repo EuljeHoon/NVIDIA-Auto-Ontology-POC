@@ -17,7 +17,7 @@ def psql(sql, user="postgres", db=DB, ok=True):
     r = subprocess.run(["finch", "exec", "-i", "leadership-pg", "psql", "-X", "-At", "-F", "|", "-v", "ON_ERROR_STOP=1",
                         "-U", user, "-d", db], input=sql, capture_output=True, text=True)
     if ok and r.returncode:
-        sys.exit(f"psql as {user} failed:\n{sql}\n{r.stderr}")
+        sys.exit(f"psql as {user} failed:\n{sql[:300]}\n{r.stderr[-800:]}")
     return r
 
 
@@ -43,6 +43,7 @@ def denied(name, sql, user):
 
 # Minimal fixture: one quote span is enough, the tests are about rows, not text.
 FIXTURE = """
+INSERT INTO kb.runs (run_id, kind, generator) VALUES ('fx', 'fixture', 'poc/test_db.py');
 INSERT INTO kb.meetings VALUES
  ('M2','ATO Steering Committee go/no-go','2026-03-12','ATO Steering','director'),
  ('M3','ATO Executive Session','2026-03-12','ATO Executive','ceo'),
@@ -65,34 +66,34 @@ INSERT INTO kb.chunks (chunk_id, doc_id, meeting_id, ordinal, char_start, char_e
  ('D2-01','D2','M2',1,0,10,'twelve dealers torque','director'),
  ('D3-01','D3','M3',1,0,10,'tier-1 sixty-four roles','ceo');
 INSERT INTO kb.topics VALUES
- ('T1','Service.AI pilot rollout','{pilot}','director'),
- ('T10','Pilot success metrics and evaluation','{harness}','director'),
- ('T12','Dealer subscription pricing','{pricing}','vp'),
- ('T13','Tier-1 support workforce plan','{tier-1}','ceo');
+ ('T1','Service.AI pilot rollout','{pilot}','director','fx','fixture'),
+ ('T10','Pilot success metrics and evaluation','{harness}','director','fx','fixture'),
+ ('T12','Dealer subscription pricing','{pricing}','vp','fx','fixture'),
+ ('T13','Tier-1 support workforce plan','{tier-1}','ceo','fx','fixture');
 INSERT INTO kb.decisions VALUES
- ('DE3','M2','T1','Conditional go: 12 dealers','decided',NULL,'D2',0,5,'quote','director'),
- ('DE11','M2','T1','Pilot dealers keep access after day 90','decided',NULL,'D2',0,5,'quote','director'),
- ('DE12','M3','T13','Tier-1 64 to 46 roles','decided',NULL,'D3',0,5,'quote','ceo'),
- ('DE19','M4','T1','Twelve named pilot dealers','decided',NULL,'D4',0,5,'quote','vp'),
- ('DE21','M5','T10','Automated evaluation harness','proposed','P8','D5',0,5,'quote','senior_director'),
- ('DE25','M6','T1','Pilot expands to 20 dealers','decided',NULL,'D6',0,5,'quote','director'),
- ('DE26','M6','T10','Harness is a launch gate','decided',NULL,'D6',0,5,'quote','director');
+ ('DE3','M2','T1','Conditional go: 12 dealers','decided',NULL,'D2',0,5,'quote','director','fx','fixture'),
+ ('DE11','M2','T1','Pilot dealers keep access after day 90','decided',NULL,'D2',0,5,'quote','director','fx','fixture'),
+ ('DE12','M3','T13','Tier-1 64 to 46 roles','decided',NULL,'D3',0,5,'quote','ceo','fx','fixture'),
+ ('DE19','M4','T1','Twelve named pilot dealers','decided',NULL,'D4',0,5,'quote','vp','fx','fixture'),
+ ('DE21','M5','T10','Automated evaluation harness','proposed','P8','D5',0,5,'quote','senior_director','fx','fixture'),
+ ('DE25','M6','T1','Pilot expands to 20 dealers','decided',NULL,'D6',0,5,'quote','director','fx','fixture'),
+ ('DE26','M6','T10','Harness is a launch gate','decided',NULL,'D6',0,5,'quote','director','fx','fixture');
 INSERT INTO kb.action_items VALUES
- ('A5','M2','T1','P3','Architecture and security review','2026-04-02','D2',0,5,'quote','director'),
- ('A6','M2','T1','P3','Cost model','2026-03-26','D2',0,5,'quote','director'),
- ('A16','M3','T13','P3','Negotiate AWS commitment','2026-03-27','D3',0,5,'quote','ceo'),
- ('A22','M4','T12','P7','Usage telemetry for pricing tiers','2026-04-09','D4',0,5,'quote','vp');
-INSERT INTO kb.fact_events (fact_kind, fact_id, change, new_value, meeting_id, doc_id, quote_start, quote_end, quote, classification) VALUES
- ('decision','DE3','status','revised','M6','D6',0,5,'quote','director'),
- ('decision','DE19','status','revised','M6','D6',0,5,'quote','vp'),
- ('decision','DE11','status','scrapped','M6','D6',0,5,'quote','director'),
- ('action_item','A6','status','done','M6','D6',0,5,'quote','director'),
- ('action_item','A5','due','2026-04-23','M6','D6',0,5,'quote','director'),
- ('decision','DE25','status','scrapped','M3','D3',0,5,'quote','ceo');
-INSERT INTO kb.fact_links (from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id, quote_start, quote_end, quote, classification) VALUES
- ('decision','DE25','revises','decision','DE3','M6','D6',0,5,'quote','director'),
- ('decision','DE25','revises','decision','DE19','M6','D6',0,5,'quote','vp'),
- ('decision','DE26','adopts','decision','DE21','M6','D6',0,5,'quote','senior_director');
+ ('A5','M2','T1','P3','Architecture and security review','2026-04-02','D2',0,5,'quote','director','fx','fixture'),
+ ('A6','M2','T1','P3','Cost model','2026-03-26','D2',0,5,'quote','director','fx','fixture'),
+ ('A16','M3','T13','P3','Negotiate AWS commitment','2026-03-27','D3',0,5,'quote','ceo','fx','fixture'),
+ ('A22','M4','T12','P7','Usage telemetry for pricing tiers','2026-04-09','D4',0,5,'quote','vp','fx','fixture');
+INSERT INTO kb.fact_events (fact_kind, fact_id, change, new_value, meeting_id, doc_id, quote_start, quote_end, quote, classification, run_id, provenance) VALUES
+ ('decision','DE3','status','revised','M6','D6',0,5,'quote','director','fx','fixture'),
+ ('decision','DE19','status','revised','M6','D6',0,5,'quote','vp','fx','fixture'),
+ ('decision','DE11','status','scrapped','M6','D6',0,5,'quote','director','fx','fixture'),
+ ('action_item','A6','status','done','M6','D6',0,5,'quote','director','fx','fixture'),
+ ('action_item','A5','due','2026-04-23','M6','D6',0,5,'quote','director','fx','fixture'),
+ ('decision','DE25','status','scrapped','M3','D3',0,5,'quote','ceo','fx','fixture');
+INSERT INTO kb.fact_links (from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id, quote_start, quote_end, quote, classification, run_id, provenance) VALUES
+ ('decision','DE25','revises','decision','DE3','M6','D6',0,5,'quote','director','fx','fixture'),
+ ('decision','DE25','revises','decision','DE19','M6','D6',0,5,'quote','vp','fx','fixture'),
+ ('decision','DE26','adopts','decision','DE21','M6','D6',0,5,'quote','senior_director','fx','fixture');
 INSERT INTO review.runs (doc_id, model_id) VALUES ('D6','us.anthropic.claude-sonnet-5-5');
 INSERT INTO review.cards (run_id, meeting_id, headline, new_quote, operation, classification) VALUES
  (1,'M6','The pilot grows from 12 to 20 dealers.','quote','{}','director'),

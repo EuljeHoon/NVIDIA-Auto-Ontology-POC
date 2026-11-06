@@ -1,0 +1,304 @@
+{
+ "provenance": {
+  "kind": "llm_extracted",
+  "generator": "poc/extract.py",
+  "run_id": "ext-20261106T134331",
+  "model_id": "us.anthropic.claude-sonnet-5-5",
+  "prompt_sha": "5fb2080e2b7b",
+  "git_commit": "6d70756-dirty",
+  "created_at": "2026-11-06T13:44:06-05:00",
+  "input_sha256": "1e6d7cc98f566f1c651de201fa5839f6aca462df56d12855cb291a5a1fd84e7c"
+ },
+ "doc_id": "D1",
+ "meeting": {
+  "meeting_id": "M1",
+  "title": "Service.AI business case review",
+  "date": "2026-03-05",
+  "level": "director",
+  "attendees": [
+   "David Okafor",
+   "Priya Nair",
+   "Luis Moreno",
+   "Ana Costa",
+   "Grace Liu",
+   "Tomás Rivera"
+  ]
+ },
+ "segments": [
+  {
+   "start": "00:00:03",
+   "title": "Opening and ground rules"
+  },
+  {
+   "start": "00:02:24",
+   "title": "Service.AI scope and the problem"
+  },
+  {
+   "start": "00:06:49",
+   "title": "Buy, outsource or build options"
+  },
+  {
+   "start": "00:12:39",
+   "title": "Pilot shape and size"
+  },
+  {
+   "start": "00:15:16",
+   "title": "Year-one cost"
+  },
+  {
+   "start": "00:17:50",
+   "title": "Benefits"
+  },
+  {
+   "start": "00:18:35",
+   "title": "Risk register"
+  },
+  {
+   "start": "00:31:14",
+   "title": "Out-of-scope topics for the memo"
+  },
+  {
+   "start": "00:32:40",
+   "title": "Actions and wrap-up"
+  }
+ ],
+ "facts": [
+  {
+   "id": "D1-DE1",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "The business case recommends Option 3: build Service.AI in-house with Global Data Science in the company's own AWS account, and neither buy a vendor product nor outsource the build.",
+   "status": "decided",
+   "topic": "Build versus buy",
+   "quote": "So the decision is, the business case recommends Option 3, that we build Service.AI in-house with Global Data Science, in our own AWS account, and that we do not buy a vendor product and do not outsource the build to an integration partner.",
+   "quote_start": 10979,
+   "quote_end": 11219
+  },
+  {
+   "id": "D1-DE2",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "The memo recommends a 90-day pilot with 10 to 15 dealers in two North American regions, English only and current-production models only, for steering committee approval.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "So the business case proposes a ninety-day pilot with ten to fifteen dealers, in two North American regions, English only, and current-production models only.",
+   "quote_start": 13583,
+   "quote_end": 13741
+  },
+  {
+   "id": "D1-DE3",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "Service.AI users are dealer technicians only, not field engineers, customers or owner-operators.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "Agreed, dealer technicians only.",
+   "quote_start": 2861,
+   "quote_end": 2893
+  },
+  {
+   "id": "D1-DE4",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "Design rule: the assistant never generates a numeric specification and quotes values from the manual with page and revision, or says it cannot find an exact match.",
+   "status": "decided",
+   "topic": "Safety guardrails",
+   "quote": "The mitigation is a design rule. The assistant never generates a numeric specification on its own.",
+   "quote_start": 18570,
+   "quote_end": 18668
+  },
+  {
+   "id": "D1-DE5",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "Knowledge articles not reviewed in the last 24 months would stay out of the index until re-validated.",
+   "status": "proposed",
+   "topic": "Knowledge article quality",
+   "proposed_by": "David Okafor",
+   "quote": "So, risk two, high severity, roughly one in five knowledge articles conflicts with the current manual. Mitigation, and I've got a proposal, which is that any article that hasn't been reviewed in the last twenty-four months stays out of the index until someone re-validates it.",
+   "quote_start": 20061,
+   "quote_end": 20337
+  },
+  {
+   "id": "D1-DE6",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "Shared on-call model: Priya's cloud operations team takes the first page and GDS is second line only for answer quality, on a managed runtime.",
+   "status": "decided",
+   "topic": "Operations and capacity",
+   "proposed_by": "Ana Costa",
+   "quote": "On operations, the proposal is a shared on-call. Priya's cloud operations team runs the AWS account, the networking, the identity, the monitoring, and takes the first page.",
+   "quote_start": 25628,
+   "quote_end": 25800
+  },
+  {
+   "id": "D1-DE7",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "The pre-read will contain no dealer pricing and no support headcount numbers, not even ranges.",
+   "status": "decided",
+   "topic": "Memo scope",
+   "quote": "Pricing to dealers is a separate decision for the VP staff, and the support staffing is an executive conversation. So I don't want a pricing number or a headcount number anywhere in the pre-read.",
+   "quote_start": 29689,
+   "quote_end": 29884
+  },
+  {
+   "id": "D1-DE8",
+   "kind": "decision",
+   "doc": "D1",
+   "level": "director",
+   "summary": "Per-conversation cost stays in the memo because it is a cost of the build, not a price charged to anyone.",
+   "status": "decided",
+   "topic": "Memo scope",
+   "quote": "Per-conversation cost stays in, because it's a cost of the thing we're proposing to build, it's not what we charge anyone.",
+   "quote_start": 30236,
+   "quote_end": 30358
+  },
+  {
+   "id": "D1-A1",
+   "kind": "action_item",
+   "doc": "D1",
+   "level": "director",
+   "owner": "David Okafor",
+   "task": "Send the final pre-read to the steering committee.",
+   "due": "2026-03-09",
+   "topic": "Memo delivery",
+   "quote": "David, I own sending the final pre-read to the steering committee, and that's due Monday the ninth, March ninth, so people have it with a few days to read before the twelfth.",
+   "quote_start": 30782,
+   "quote_end": 30956
+  },
+  {
+   "id": "D1-A2",
+   "kind": "action_item",
+   "doc": "D1",
+   "level": "director",
+   "owner": "Luis Moreno",
+   "task": "Write the safety and guardrails section covering the never-generate-numbers rule, refusal and handoff.",
+   "due": "2026-03-09",
+   "topic": "Safety guardrails",
+   "quote": "Luis, I need the safety and guardrails section written, the never-generate-numbers rule and how the refusal and handoff work, and I need it by the ninth so it's in the pre-read, not added later.",
+   "quote_start": 31084,
+   "quote_end": 31278
+  },
+  {
+   "id": "D1-A3",
+   "kind": "action_item",
+   "doc": "D1",
+   "level": "director",
+   "owner": "Priya Nair",
+   "task": "Refresh the cost per conversation estimate (currently 18 to 25 cents) after the ingest spike.",
+   "due": "2026-03-12",
+   "topic": "Year-one cost",
+   "quote": "Priya, you own refreshing the cost per conversation estimate after the ingest spike, because the eighteen-to-twenty-five cents is stale, and I'd want the refreshed number by the twelfth so it's current for the room.",
+   "quote_start": 31443,
+   "quote_end": 31658
+  },
+  {
+   "id": "D1-A4",
+   "kind": "action_item",
+   "doc": "D1",
+   "level": "director",
+   "owner": "Grace Liu",
+   "task": "Check whether the dealer agreement permits an AI assistant and what a pilot addendum must carry.",
+   "due": "2026-03-12",
+   "topic": "Dealer agreement",
+   "quote": "Grace, you own checking whether the dealer agreement actually covers an AI assistant, the risk three question, and I'd want that by the twelfth as well so we know if the addendum is a tweak or a bigger problem.",
+   "quote_start": 31834,
+   "quote_end": 32044
+  },
+  {
+   "id": "D1-R1",
+   "kind": "risk",
+   "doc": "D1",
+   "level": "director",
+   "description": "The assistant blends model years and gives a confident but wrong torque or hydraulic pressure value that could injure someone.",
+   "severity": "high",
+   "raised_by": "Luis Moreno",
+   "topic": "Safety guardrails",
+   "mitigation": "Never generate numeric specs; quote from the manual with page and revision matched to model and serial range, and say so if no exact match.",
+   "quote": "The first risk, and I'd rate it high, is a wrong torque or hydraulic pressure value.",
+   "quote_start": 17631,
+   "quote_end": 17715
+  },
+  {
+   "id": "D1-R2",
+   "kind": "risk",
+   "doc": "D1",
+   "level": "director",
+   "description": "About one in five of roughly 9,000 knowledge articles sampled conflicts with the current manual, and the assistant may cite stale ones.",
+   "severity": "high",
+   "raised_by": "Tomás Rivera",
+   "topic": "Knowledge article quality",
+   "mitigation": "Keep articles not reviewed in 24 months out of the index until re-validated; resourcing to be handled upstairs.",
+   "quote": "When we sampled, about one in five of the articles we looked at had at least one thing that conflicts with the current manual.",
+   "quote_start": 19541,
+   "quote_end": 19667
+  },
+  {
+   "id": "D1-R3",
+   "kind": "risk",
+   "doc": "D1",
+   "level": "director",
+   "description": "The current dealer agreement does not contemplate an AI assistant, creating new liability for the company.",
+   "severity": "high",
+   "raised_by": "Grace Liu",
+   "topic": "Dealer agreement",
+   "mitigation": "Short pilot addendum making the assistant a reference aid, subject to Grace confirming the base agreement permits it.",
+   "quote": "The risk, and I'd rate it high, is that the current dealer agreement does not contemplate an AI assistant.",
+   "quote_start": 20962,
+   "quote_end": 21068
+  },
+  {
+   "id": "D1-R4",
+   "kind": "risk",
+   "doc": "D1",
+   "level": "director",
+   "description": "Cost per conversation comes in above plan from longer conversations or runaway usage.",
+   "severity": "medium",
+   "raised_by": "Priya Nair",
+   "topic": "Year-one cost",
+   "mitigation": "Meter cost per conversation, alert per dealer and overall, and set a hard cap that degrades gracefully to manual search.",
+   "quote": "Cost per conversation comes in above plan.",
+   "quote_start": 22350,
+   "quote_end": 22392
+  },
+  {
+   "id": "D1-R5",
+   "kind": "risk",
+   "doc": "D1",
+   "level": "director",
+   "description": "Low adoption because technicians had a bad experience and remember the parts chatbot that looped.",
+   "severity": "medium",
+   "raised_by": "David Okafor",
+   "topic": "Adoption",
+   "mitigation": "High quality bar, clean warm escalation to Technical Support, and expectation-setting with dealers.",
+   "quote": "The risk is techs try it once, have a bad experience, and never come back, and we poison the well.",
+   "quote_start": 23384,
+   "quote_end": 23482
+  },
+  {
+   "id": "D1-R6",
+   "kind": "risk",
+   "doc": "D1",
+   "level": "director",
+   "description": "The in-house build needs more capacity than GDS has and the team has never run a dealer-facing service.",
+   "severity": "medium",
+   "raised_by": "Ana Costa",
+   "topic": "Operations and capacity",
+   "mitigation": "Separate resourcing ask upstairs and shared on-call with cloud ops on first page and GDS second line, on a managed runtime.",
+   "quote": "The in-house build needs more capacity than GDS has today, and the team has never run a dealer-facing service.",
+   "quote_start": 24621,
+   "quote_end": 24731
+  }
+ ],
+ "changes": [],
+ "links": [],
+ "rejected": []
+}

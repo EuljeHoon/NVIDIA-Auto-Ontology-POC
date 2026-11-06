@@ -1,0 +1,620 @@
+{
+ "provenance": {
+  "kind": "llm_extracted",
+  "generator": "poc/extract.py",
+  "run_id": "ext-20261106T134331",
+  "model_id": "us.anthropic.claude-sonnet-5-5",
+  "prompt_sha": "5fb2080e2b7b",
+  "git_commit": "6d70756-dirty",
+  "created_at": "2026-11-06T13:46:29-05:00",
+  "input_sha256": "ff8293af7d18d927bdc9193e9b51856b433be1402a8487548b582448525f1243"
+ },
+ "doc_id": "D2",
+ "meeting": {
+  "meeting_id": "M2",
+  "title": "ATO Steering Committee — Service.AI go/no-go",
+  "date": "2026-03-12",
+  "level": "director",
+  "attendees": [
+   "Elena Park",
+   "Marcus Webb",
+   "Priya Nair",
+   "David Okafor",
+   "Hannah Brandt",
+   "Luis Moreno",
+   "Grace Liu",
+   "Tomás Rivera"
+  ]
+ },
+ "segments": [
+  {
+   "start": "00:00:04",
+   "title": "Opening and framing"
+  },
+  {
+   "start": "00:04:05",
+   "title": "Business case and ROI"
+  },
+  {
+   "start": "00:11:11",
+   "title": "Build versus buy"
+  },
+  {
+   "start": "00:18:09",
+   "title": "Data readiness"
+  },
+  {
+   "start": "00:24:03",
+   "title": "Safety and guardrails"
+  },
+  {
+   "start": "00:32:05",
+   "title": "Legal and dealer terms"
+  },
+  {
+   "start": "00:36:29",
+   "title": "Sign-in and cost"
+  },
+  {
+   "start": "00:45:05",
+   "title": "Pilot scope and metrics"
+  },
+  {
+   "start": "00:50:21",
+   "title": "Go/no-go decision and conditions"
+  },
+  {
+   "start": "00:55:44",
+   "title": "Owners and dates"
+  }
+ ],
+ "facts": [
+  {
+   "id": "D2-DE1",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Build Service.AI in-house with Global Data Science in the company's own AWS account, with no vendor purchase and no outsourced build.",
+   "status": "decided",
+   "topic": "Build versus buy",
+   "quote": "So the decision is that we build Service.AI in-house, with Luis's Global Data Science team, in our own AWS account, and we do not buy a vendor product or outsource the build to an integration partner.",
+   "quote_start": 16655,
+   "quote_end": 16855
+  },
+  {
+   "id": "D2-DE2",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "The pilot covers only current-production models with structured manuals, and knowledge articles not reviewed in the last 24 months stay out of the index until re-validated.",
+   "status": "decided",
+   "topic": "Knowledge article quality",
+   "quote": "The pilot will cover only current-production models with structured, current manuals, and any knowledge article that hasn't been reviewed in the last twenty-four months stays out of the index until someone re-validates it.",
+   "quote_start": 21872,
+   "quote_end": 22094
+  },
+  {
+   "id": "D2-DE3",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Service.AI sign-in goes only through Bobcat Direct, with no separate accounts, no shared logins, and access following the dealer's existing portal roles.",
+   "status": "decided",
+   "topic": "Sign-in and access",
+   "quote": "Sign-in goes through Bobcat Direct, period; no separate accounts, no shared logins, and access follows the dealer's existing roles in the portal.",
+   "quote_start": 35381,
+   "quote_end": 35526
+  },
+  {
+   "id": "D2-DE4",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "No dealer goes live until it has signed the pilot addendum stating Service.AI is a reference aid and the technician remains responsible for following the published procedure.",
+   "status": "decided",
+   "topic": "Dealer agreement",
+   "quote": "No dealer goes live until they've signed the pilot addendum to the dealer agreement, and that addendum says plainly that Service.AI is a reference aid and the technician remains responsible for following the published procedure.",
+   "quote_start": 32955,
+   "quote_end": 33183
+  },
+  {
+   "id": "D2-DE5",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Use one general disclaimer line at sign-in and in the terms, not a disclaimer on every answer, with the citation serving as the per-answer safeguard.",
+   "status": "decided",
+   "topic": "Safety guardrails",
+   "quote": "One line at sign-in and in the terms. Not on every answer.",
+   "quote_start": 32404,
+   "quote_end": 32462
+  },
+  {
+   "id": "D2-DE6",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Keep conversation logs 12 months for quality and safety review, de-identified for analytics, and never use dealer conversations to train third-party models.",
+   "status": "proposed",
+   "proposed_by": "Grace Liu",
+   "topic": "Dealer agreement",
+   "quote": "My starting position is we keep conversation logs for twelve months for quality and safety review, de-identified for analytics, and we do not use dealer conversations to train any third-party model.",
+   "quote_start": 31903,
+   "quote_end": 32101
+  },
+  {
+   "id": "D2-DE7",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Set a hard monthly cost cap with alerts before it is reached, degrading gracefully to manual search and Technical Support at the ceiling.",
+   "status": "decided",
+   "topic": "Year-one cost",
+   "quote": "So I want a cap. A hard monthly cap, with alerts before we hit it.",
+   "quote_start": 36663,
+   "quote_end": 36729
+  },
+  {
+   "id": "D2-DE8",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "The company will fund backfill for a small senior escalation desk for pilot dealers during the pilot period only.",
+   "status": "decided",
+   "topic": "Operations and capacity",
+   "quote": "Let's capture that as part of the escalation design you're already owning. Bring the staffing ask with it, and we'll fund the backfill for the pilot period.",
+   "quote_start": 41103,
+   "quote_end": 41259
+  },
+  {
+   "id": "D2-DE9",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Pricing options go to the VP staff meeting and nothing about pricing goes to dealers until a decision is made.",
+   "status": "decided",
+   "topic": "Dealer pricing",
+   "quote": "Hannah's team will bring pricing options to the VP staff meeting, and nothing about pricing goes to dealers until we've decided.",
+   "quote_start": 38119,
+   "quote_end": 38247
+  },
+  {
+   "id": "D2-DE10",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Conditional go: fund a 90-day pilot with 12 dealers in the Midwest and Southeast, English only, targeting early summer, subject to five conditions.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "So the decision is a conditional go: we fund a ninety-day Service.AI pilot with twelve dealers in the Midwest and Southeast, English only, targeting an early summer launch, subject to the five conditions we just walked through.",
+   "quote_start": 49748,
+   "quote_end": 49975
+  },
+  {
+   "id": "D2-DE11",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "The launch date is a target not a promise, no hard date goes to dealers until the May 14 readiness review passes, and unmet conditions move the launch.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "The launch date is a target, not a promise. Hannah, nothing goes to the pilot dealers with a hard date until the readiness review has passed.",
+   "quote_start": 48298,
+   "quote_end": 48439
+  },
+  {
+   "id": "D2-DE12",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "The project team plans internally to June 1 while externally the launch is described only as early summer.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "Internally, plan to June first. Externally, early summer.",
+   "quote_start": 50265,
+   "quote_end": 50322
+  },
+  {
+   "id": "D2-DE13",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "Pilot success bar is a 15% drop in time-to-diagnose versus comparison dealers, 60% weekly technician use, and zero ungrounded torque or pressure values, with other metrics tracked only.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "So the success bar for the pilot is a fifteen percent drop in time-to-diagnose against comparison dealers, sixty percent of pilot technicians using it weekly, and zero ungrounded torque or pressure values in the audit sample.",
+   "quote_start": 45458,
+   "quote_end": 45683
+  },
+  {
+   "id": "D2-DE14",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "If an ungrounded number is found during the pilot, the affected capability is paused until the cause is understood.",
+   "status": "decided",
+   "topic": "Safety guardrails",
+   "quote": "Agreed, that's the right instinct. Pause first, explain second.",
+   "quote_start": 46085,
+   "quote_end": 46148
+  },
+  {
+   "id": "D2-DE15",
+   "kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "summary": "By default, pilot dealers keep access after day 90 while the second wave is decided.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "The default is the pilot dealers keep access while we decide on the second wave.",
+   "quote_start": 50792,
+   "quote_end": 50872
+  },
+  {
+   "id": "D2-A1",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Priya Nair",
+   "task": "Complete the architecture and security review of the platform setup.",
+   "due": "2026-04-02",
+   "topic": "Safety guardrails",
+   "quote": "Priya, you own the architecture and security review of the platform setup, due April second.",
+   "quote_start": 51216,
+   "quote_end": 51308
+  },
+  {
+   "id": "D2-A2",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Priya Nair",
+   "task": "Deliver the full cost model per conversation and per resolved question, at pilot and full scale, with hard cap and alerting, to Marcus.",
+   "due": "2026-03-26",
+   "topic": "Year-one cost",
+   "quote": "Priya, you also own the cost model, per conversation and per resolved question, with the hard cap and alerting, to Marcus by March twenty-sixth.",
+   "quote_start": 51374,
+   "quote_end": 51518
+  },
+  {
+   "id": "D2-A3",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Priya Nair",
+   "task": "Produce the Bobcat Direct sign-in integration plan with the portal team.",
+   "due": "2026-04-09",
+   "topic": "Sign-in and access",
+   "quote": "And Priya, the Bobcat Direct sign-in integration plan with the portal team, due April ninth.",
+   "quote_start": 51570,
+   "quote_end": 51662
+  },
+  {
+   "id": "D2-A4",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "David Okafor",
+   "task": "Complete the content readiness audit for the pilot models with Luis on sampling, listing what is in, what is out and articles needing re-validation.",
+   "due": "2026-04-09",
+   "topic": "Knowledge article quality",
+   "quote": "David, the content readiness audit for the pilot models, with Luis on sampling, due April ninth.",
+   "quote_start": 51900,
+   "quote_end": 51996
+  },
+  {
+   "id": "D2-A5",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Luis Moreno",
+   "task": "Build the 300-question evaluation set, the torque and pressure red-team set, and the pilot scorecard.",
+   "due": "2026-04-16",
+   "topic": "Safety guardrails",
+   "quote": "Luis, the evaluation set of three hundred real technician questions, the torque and pressure red-team set, and the pilot scorecard, due April sixteenth.",
+   "quote_start": 52058,
+   "quote_end": 52210
+  },
+  {
+   "id": "D2-A6",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Grace Liu",
+   "task": "Draft the two-page pilot addendum and have the dealer council chair review it.",
+   "due": "2026-04-02",
+   "topic": "Dealer agreement",
+   "quote": "Grace, the two-page pilot addendum, reviewed by the council chair, due April second.",
+   "quote_start": 52351,
+   "quote_end": 52435
+  },
+  {
+   "id": "D2-A7",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Grace Liu",
+   "task": "Get the insurance answer in writing before the readiness review.",
+   "due": "2026-05-14",
+   "topic": "Dealer agreement",
+   "quote": "Grace, also the insurance answer in writing before the May fourteenth readiness review.",
+   "quote_start": 52436,
+   "quote_end": 52523
+  },
+  {
+   "id": "D2-A8",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Tomás Rivera",
+   "task": "Design the escalation process, warm handoff and pilot escalation desk, with the staffing ask.",
+   "due": "2026-04-09",
+   "topic": "Operations and capacity",
+   "quote": "Tomás, the escalation design, the warm handoff and the pilot escalation desk, with the staffing ask, due April ninth.",
+   "quote_start": 52580,
+   "quote_end": 52697
+  },
+  {
+   "id": "D2-A9",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Hannah Brandt",
+   "task": "Bring the confirmed pilot dealer list to the VP staff meeting.",
+   "due": "2026-03-19",
+   "topic": "Pilot scope",
+   "quote": "Hannah, the confirmed pilot dealer list and the pricing options to the VP staff meeting on March nineteenth.",
+   "quote_start": 52765,
+   "quote_end": 52873
+  },
+  {
+   "id": "D2-A10",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Hannah Brandt",
+   "task": "Bring pricing options to the VP staff meeting.",
+   "due": "2026-03-19",
+   "topic": "Dealer pricing",
+   "quote": "Hannah, the confirmed pilot dealer list and the pricing options to the VP staff meeting on March nineteenth.",
+   "quote_start": 52765,
+   "quote_end": 52873
+  },
+  {
+   "id": "D2-A11",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Marcus Webb",
+   "task": "Have his team baseline warranty and repeat-repair numbers for pilot and comparison dealers.",
+   "due": "2026-04-02",
+   "topic": "Pilot scope",
+   "quote": "Marcus, the warranty and repeat-repair baseline for pilot and comparison dealers, done by your team, due April second.",
+   "quote_start": 52946,
+   "quote_end": 53064
+  },
+  {
+   "id": "D2-A12",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Elena Park",
+   "task": "Run the readiness review with the steering group to check every condition.",
+   "due": "2026-05-14",
+   "topic": "Pilot scope",
+   "quote": "And I'll own the readiness review on May fourteenth, and I'll send the decision summary to the CEO today.",
+   "quote_start": 53186,
+   "quote_end": 53291
+  },
+  {
+   "id": "D2-A13",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Elena Park",
+   "task": "Send the decision summary to the CEO.",
+   "due": "2026-03-12",
+   "topic": "Pilot scope",
+   "quote": "And I'll own the readiness review on May fourteenth, and I'll send the decision summary to the CEO today.",
+   "quote_start": 53186,
+   "quote_end": 53291
+  },
+  {
+   "id": "D2-A14",
+   "kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "owner": "Tomás Rivera",
+   "task": "Have someone pull last quarter's call notes with customer names stripped to seed the test set.",
+   "due": "2026-03-13",
+   "topic": "Safety guardrails",
+   "quote": "I'll have someone pull last quarter's call notes. We'll need to strip customer names first.",
+   "quote_start": 53789,
+   "quote_end": 53880
+  },
+  {
+   "id": "D2-R1",
+   "kind": "risk",
+   "doc": "D2",
+   "level": "director",
+   "description": "Pre-2015 serial ranges (about 30% of service visits) have scanned-PDF manuals with unreadable schematics and unreliable tables, so the assistant would be weak on older machines.",
+   "severity": "medium",
+   "raised_by": "David Okafor",
+   "topic": "Knowledge article quality",
+   "mitigation": "Older machines are out of scope for the pilot and fixed in a second wave, prioritized by pilot logs.",
+   "quote": "My worry is the older machines, the pre-2015 serial ranges, where the manuals are scanned PDFs and a lot of the hydraulic schematics are barely readable.",
+   "quote_start": 18367,
+   "quote_end": 18520
+  },
+  {
+   "id": "D2-R2",
+   "kind": "risk",
+   "doc": "D2",
+   "level": "director",
+   "description": "Early pilot escalations flood Technical Support, pushing Monday queue wait from 20 minutes to over an hour and causing dealers to abandon the tool.",
+   "severity": "medium",
+   "raised_by": "Tomás Rivera",
+   "topic": "Operations and capacity",
+   "mitigation": "Small dedicated senior escalation desk for pilot dealers with a 15-minute pick-up target, backfill funded for the pilot.",
+   "quote": "If the pilot pushes the hard questions to us all at once, my escalation queue on a Monday morning goes from twenty minutes to over an hour, and that's the moment a dealer gives up on the tool.",
+   "quote_start": 40216,
+   "quote_end": 40408
+  },
+  {
+   "id": "D2-R3",
+   "kind": "risk",
+   "doc": "D2",
+   "level": "director",
+   "description": "A launch date announced to dealers before conditions are met could turn the conditions into aspirations, as happened with the warranty claims portal rewrite.",
+   "severity": "medium",
+   "raised_by": "Marcus Webb",
+   "topic": "Pilot scope",
+   "mitigation": "Launch date is a target only, with no hard date to dealers until the May 14 readiness review passes.",
+   "quote": "The last time this company did a big digital thing for dealers, the warranty claims portal rewrite, we had a beautiful steering committee, we had conditions, and then we launched on the date anyway because the date had been announced at the dealer meeting. And the conditions quietly became, um, aspirations.",
+   "quote_start": 47748,
+   "quote_end": 48056
+  }
+ ],
+ "changes": [
+  {
+   "target": "D1-DE2",
+   "change": "status",
+   "new_value": "revised",
+   "reason": "Pilot narrowed from 10 to 15 dealers in two North American regions to 12 dealers in the Midwest and Southeast, and approved as a conditional go.",
+   "quote": "So the decision is a conditional go: we fund a ninety-day Service.AI pilot with twelve dealers in the Midwest and Southeast, English only, targeting an early summer launch, subject to the five conditions we just walked through.",
+   "quote_start": 49748,
+   "quote_end": 49975,
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D1-DE5",
+   "change": "status",
+   "new_value": "revised",
+   "reason": "The proposal to exclude articles not reviewed in 24 months was adopted as a decision.",
+   "quote": "The pilot will cover only current-production models with structured, current manuals, and any knowledge article that hasn't been reviewed in the last twenty-four months stays out of the index until someone re-validates it.",
+   "quote_start": 21872,
+   "quote_end": 22094,
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D1-A3",
+   "change": "status",
+   "new_value": "done",
+   "reason": "Priya reported the refreshed estimate of 22 to 35 cents per conversation.",
+   "quote": "The memo said eighteen to twenty-five cents per conversation. After the spike, I'm at twenty-two to thirty-five cents.",
+   "quote_start": 35743,
+   "quote_end": 35861,
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D1-A4",
+   "change": "status",
+   "new_value": "done",
+   "reason": "Grace reported that the dealer agreement does not contemplate an AI assistant and described what the pilot addendum must carry.",
+   "quote": "On dealer terms. The current dealer agreement covers access to service information through Bobcat Direct. It doesn't contemplate an AI assistant giving answers.",
+   "quote_start": 30753,
+   "quote_end": 30913,
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D1-A2",
+   "change": "status",
+   "new_value": "done",
+   "reason": "The safety section of the pre-read was written by Luis and presented.",
+   "quote": "Luis, you wrote the safety section of the pre-read.",
+   "quote_start": 22934,
+   "quote_end": 22985,
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D1-A1",
+   "change": "status",
+   "new_value": "done",
+   "reason": "The pre-read memo went out Monday March 9.",
+   "quote": "Everyone should have the pre-read, the business case memo that went out Monday.",
+   "quote_start": 915,
+   "quote_end": 994,
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  }
+ ],
+ "links": [
+  {
+   "from": "D2-DE1",
+   "relation": "confirms",
+   "to": "D1-DE1",
+   "quote": "So the decision is that we build Service.AI in-house, with Luis's Global Data Science team, in our own AWS account, and we do not buy a vendor product or outsource the build to an integration partner.",
+   "quote_start": 16655,
+   "quote_end": 16855,
+   "from_kind": "decision",
+   "to_kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D2-DE10",
+   "relation": "revises",
+   "to": "D1-DE2",
+   "quote": "So the decision is a conditional go: we fund a ninety-day Service.AI pilot with twelve dealers in the Midwest and Southeast, English only, targeting an early summer launch, subject to the five conditions we just walked through.",
+   "quote_start": 49748,
+   "quote_end": 49975,
+   "from_kind": "decision",
+   "to_kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D2-DE2",
+   "relation": "adopts",
+   "to": "D1-DE5",
+   "quote": "The pilot will cover only current-production models with structured, current manuals, and any knowledge article that hasn't been reviewed in the last twenty-four months stays out of the index until someone re-validates it.",
+   "quote_start": 21872,
+   "quote_end": 22094,
+   "from_kind": "decision",
+   "to_kind": "decision",
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D2-A2",
+   "relation": "follows_up",
+   "to": "D1-A3",
+   "quote": "Priya, you also own the cost model, per conversation and per resolved question, with the hard cap and alerting, to Marcus by March twenty-sixth.",
+   "quote_start": 51374,
+   "quote_end": 51518,
+   "from_kind": "action_item",
+   "to_kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D2-A6",
+   "relation": "follows_up",
+   "to": "D1-A4",
+   "quote": "Grace, the two-page pilot addendum, reviewed by the council chair, due April second.",
+   "quote_start": 52351,
+   "quote_end": 52435,
+   "from_kind": "action_item",
+   "to_kind": "action_item",
+   "doc": "D2",
+   "level": "director",
+   "pass": "director"
+  }
+ ],
+ "rejected": []
+}

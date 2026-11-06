@@ -1,0 +1,371 @@
+{
+ "provenance": {
+  "kind": "llm_extracted",
+  "generator": "poc/extract.py",
+  "run_id": "ext-20261106T134854",
+  "model_id": "us.anthropic.claude-sonnet-5-5",
+  "prompt_sha": "5cc8f1411ab1",
+  "git_commit": "6d70756-dirty",
+  "created_at": "2026-11-06T13:52:23-05:00",
+  "input_sha256": "6e5683f8447d8947bf21ac4f57dcf020938b13659a5c1eebc740aeb74cf6a447"
+ },
+ "doc_id": "D6",
+ "meeting": {
+  "meeting_id": "M6",
+  "title": "ATO Steering Committee — Service.AI follow-up",
+  "date": "2026-04-09",
+  "level": "director",
+  "attendees": [
+   "Elena Park",
+   "Marcus Webb",
+   "Priya Nair",
+   "David Okafor",
+   "Hannah Brandt",
+   "Luis Moreno",
+   "Ana Costa",
+   "Grace Liu",
+   "Tomás Rivera"
+  ]
+ },
+ "segments": [
+  {
+   "start": "00:00:05",
+   "title": "Opening and agenda"
+  },
+  {
+   "start": "00:02:08",
+   "title": "Status round on March 12 actions"
+  },
+  {
+   "start": "00:11:59",
+   "title": "Pilot expansion to twenty dealers"
+  },
+  {
+   "start": "00:22:57",
+   "title": "Evaluation harness as launch gate"
+  },
+  {
+   "start": "00:31:25",
+   "title": "Fixed 90-day term and day-90 access"
+  },
+  {
+   "start": "00:39:38",
+   "title": "New owners, dates and recap"
+  }
+ ],
+ "facts": [
+  {
+   "id": "D6-DE1",
+   "kind": "decision",
+   "doc": "D6",
+   "level": "director",
+   "summary": "The pilot expands from 12 to 20 dealers (10 Midwest, 10 Southeast), the internal launch target moves from June 1 to June 15, and the May 14 readiness review stays as the gate.",
+   "status": "decided",
+   "topic": "Pilot scope",
+   "quote": "The Service.AI pilot expands from twelve dealers to twenty dealers, ten in the Midwest and ten in the Southeast; the internal target moves from June first to June fifteenth; and the May fourteenth readiness review stays as the gate.",
+   "quote_start": 16871,
+   "quote_end": 17103
+  },
+  {
+   "id": "D6-DE2",
+   "kind": "decision",
+   "doc": "D6",
+   "level": "director",
+   "summary": "The automated evaluation harness becomes a launch gate that reruns the 300-question and torque-and-pressure red-team sets on every prompt, model or index change and blocks any release with an ungrounded numeric value.",
+   "status": "decided",
+   "topic": "Spec accuracy safety",
+   "quote": "Decision: the automated evaluation harness is adopted as a launch gate for Service.AI; it reruns the three-hundred-question set and the torque-and-pressure red-team set on every change to the prompts, the model, or the content index, and it blocks any release that contains an ungrounded numeric value.",
+   "quote_start": 23052,
+   "quote_end": 23354
+  },
+  {
+   "id": "D6-A1",
+   "kind": "action_item",
+   "doc": "D6",
+   "level": "director",
+   "owner": "Hannah Brandt",
+   "task": "Recruit the eight additional pilot dealers in the Midwest and Southeast, through the addendum and onto named accounts.",
+   "due": "2026-04-30",
+   "topic": "Pilot scope",
+   "quote": "Hannah, you recruit the eight additional pilot dealers, due April thirtieth.",
+   "quote_start": 30915,
+   "quote_end": 30991
+  },
+  {
+   "id": "D6-A2",
+   "kind": "action_item",
+   "doc": "D6",
+   "level": "director",
+   "owner": "Marcus Webb",
+   "task": "Extend the warranty and repeat-repair baseline to the eight added dealers and their comparison dealers.",
+   "due": "2026-05-07",
+   "topic": "Pilot scope",
+   "quote": "Marcus, you extend the warranty and repeat-repair baseline to the added dealers and their comparison dealers, due May seventh.",
+   "quote_start": 31147,
+   "quote_end": 31273
+  },
+  {
+   "id": "D6-A3",
+   "kind": "action_item",
+   "doc": "D6",
+   "level": "director",
+   "owner": "Ana Costa",
+   "task": "Get the evaluation harness running on every change to prompts, model or index as a blocking launch gate.",
+   "due": "2026-05-07",
+   "topic": "Spec accuracy safety",
+   "quote": "Ana, you own getting the harness running on every change to prompts, model or index, as the launch gate, due May seventh.",
+   "quote_start": 31834,
+   "quote_end": 31955
+  },
+  {
+   "id": "D6-A4",
+   "kind": "action_item",
+   "doc": "D6",
+   "level": "director",
+   "owner": "Grace Liu",
+   "task": "Send the pilot addendum to all twenty pilot dealers, coordinating with Hannah's recruiting calls.",
+   "due": "2026-04-24",
+   "topic": "Dealer agreement liability",
+   "quote": "Grace, you send the pilot addendum to all twenty dealers, due April twenty-fourth.",
+   "quote_start": 32119,
+   "quote_end": 32201
+  },
+  {
+   "id": "D6-R1",
+   "kind": "risk",
+   "doc": "D6",
+   "level": "director",
+   "description": "With twenty dealers instead of twelve, escalation volume in the opening weeks could exceed the pilot escalation desk's capacity and hurt technician adoption.",
+   "severity": "medium",
+   "raised_by": "Tomás Rivera",
+   "topic": "Operations and capacity",
+   "mitigation": "Stagger go-live in waves (7, 7, 6) over two weeks, re-size the desk for twenty, and rely on the context-carrying warm handoff to cut handle time.",
+   "quote": "So I'd log it as a new risk: twenty dealers push escalation volume past desk capacity.",
+   "quote_start": 14376,
+   "quote_end": 14462
+  }
+ ],
+ "changes": [
+  {
+   "target": "D2-A2",
+   "change": "status",
+   "new_value": "done",
+   "quote": "The cost model is done. It was due March twenty-sixth, and it went to Marcus on time.",
+   "quote_start": 1572,
+   "quote_end": 1657,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-A3",
+   "change": "status",
+   "new_value": "done",
+   "quote": "Also done. The Bobcat Direct sign-in integration plan with the portal team, due today, April ninth, and it's finished and with the portal team.",
+   "quote_start": 2118,
+   "quote_end": 2261,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-A1",
+   "change": "due",
+   "new_value": "2026-04-23",
+   "reason": "The security team wants a proper threat model on the agent runtime and their lead was out.",
+   "quote": "So the architecture and security review moves from April second to April twenty-third, and the reason is the security team wants a proper threat model on the agent runtime and their lead was out.",
+   "quote_start": 3316,
+   "quote_end": 3511,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-A4",
+   "change": "status",
+   "new_value": "done",
+   "quote": "Done. The content readiness audit, due today.",
+   "quote_start": 3671,
+   "quote_end": 3716,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-A6",
+   "change": "status",
+   "new_value": "done",
+   "quote": "Done. The two-page pilot addendum, due April second, and it's finished and reviewed.",
+   "quote_start": 4963,
+   "quote_end": 5047,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-A8",
+   "change": "status",
+   "new_value": "done",
+   "quote": "So the escalation design and warm handoff is done.",
+   "quote_start": 6936,
+   "quote_end": 6986,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-A11",
+   "change": "status",
+   "new_value": "done",
+   "quote": "Done, with one asterisk. The warranty and repeat-repair baseline, done by my team, due April second.",
+   "quote_start": 7033,
+   "quote_end": 7133,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-DE10",
+   "change": "status",
+   "new_value": "revised",
+   "reason": "Power analysis showed twelve dealers cannot reliably detect the 15% change; scope becomes 20 dealers and June 15 target.",
+   "quote": "This replaces what we agreed on March twelfth, which was twelve dealers and an internal target of June first.",
+   "quote_start": 17104,
+   "quote_end": 17213,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D2-DE12",
+   "change": "status",
+   "new_value": "scrapped",
+   "reason": "The insurer requires a fixed 90-day term in the addendum, so open-ended access after day 90 is not insurable.",
+   "quote": "So to be completely clear for the record, the keep-access-after-day-ninety default from March twelfth, is scrapped. It has no successor.",
+   "quote_start": 28192,
+   "quote_end": 28328,
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "target": "D5-A1",
+   "change": "status",
+   "new_value": "done",
+   "reason": "Ana reported the one-page harness proposal written and sent to Luis on April 2, ahead of the April 3 due date.",
+   "quote": "Done. The one-page harness proposal, I wrote it up for Luis to bring here today, it was due April third and it went to him on the second.",
+   "quote_start": 7757,
+   "quote_end": 7894,
+   "doc": "D6",
+   "level": "senior_director",
+   "pass": "senior_director"
+  },
+  {
+   "target": "D5-DE1",
+   "change": "status",
+   "new_value": "revised",
+   "reason": "derived: D6-DE2 adopts it",
+   "quote": "This adopts the proposal from the Global Data Science working session.",
+   "quote_start": 23355,
+   "quote_end": 23425,
+   "doc": "D6",
+   "level": "senior_director",
+   "pass": "senior_director",
+   "derived": true
+  },
+  {
+   "target": "D4-DE4",
+   "change": "status",
+   "new_value": "revised",
+   "reason": "derived: D6-DE1 revises it",
+   "quote": "The Service.AI pilot expands from twelve dealers to twenty dealers, ten in the Midwest and ten in the Southeast",
+   "quote_start": 16871,
+   "quote_end": 16982,
+   "doc": "D6",
+   "level": "vp",
+   "pass": "vp",
+   "derived": true
+  }
+ ],
+ "links": [
+  {
+   "from": "D6-DE1",
+   "relation": "revises",
+   "to": "D2-DE10",
+   "quote": "This replaces what we agreed on March twelfth, which was twelve dealers and an internal target of June first.",
+   "quote_start": 17104,
+   "quote_end": 17213,
+   "from_kind": "decision",
+   "to_kind": "decision",
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D6-A1",
+   "relation": "follows_up",
+   "to": "D2-A9",
+   "quote": "Hannah, you recruit the eight additional pilot dealers, due April thirtieth.",
+   "quote_start": 30915,
+   "quote_end": 30991,
+   "from_kind": "action_item",
+   "to_kind": "action_item",
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D6-A2",
+   "relation": "follows_up",
+   "to": "D2-A11",
+   "quote": "Marcus, you extend the warranty and repeat-repair baseline to the added dealers and their comparison dealers, due May seventh.",
+   "quote_start": 31147,
+   "quote_end": 31273,
+   "from_kind": "action_item",
+   "to_kind": "action_item",
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D6-A4",
+   "relation": "follows_up",
+   "to": "D2-A6",
+   "quote": "Grace, you send the pilot addendum to all twenty dealers, due April twenty-fourth.",
+   "quote_start": 32119,
+   "quote_end": 32201,
+   "from_kind": "action_item",
+   "to_kind": "action_item",
+   "doc": "D6",
+   "level": "director",
+   "pass": "director"
+  },
+  {
+   "from": "D6-DE2",
+   "relation": "adopts",
+   "to": "D5-DE1",
+   "quote": "This adopts the proposal from the Global Data Science working session.",
+   "quote_start": 23355,
+   "quote_end": 23425,
+   "from_kind": "decision",
+   "to_kind": "decision",
+   "doc": "D6",
+   "level": "senior_director",
+   "pass": "senior_director"
+  },
+  {
+   "from": "D6-DE1",
+   "relation": "revises",
+   "to": "D4-DE4",
+   "quote": "The Service.AI pilot expands from twelve dealers to twenty dealers, ten in the Midwest and ten in the Southeast",
+   "quote_start": 16871,
+   "quote_end": 16982,
+   "from_kind": "decision",
+   "to_kind": "decision",
+   "doc": "D6",
+   "level": "vp",
+   "pass": "vp"
+  }
+ ],
+ "rejected": []
+}

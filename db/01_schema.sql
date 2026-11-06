@@ -77,11 +77,29 @@ CREATE TABLE IF NOT EXISTS kb.chunks (
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON kb.chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_embedding_idx ON kb.chunks USING hnsw (embedding vector_cosine_ops);
 
+-- Provenance. Every generated row points at the run that produced it, and says what kind of source it is:
+--   llm_extracted   written by poc/extract.py (Claude on Bedrock) after the quote gate
+--   reviewer        a change approved by a person in the review queue
+--   fixture         hand-entered test data (tests only, never in the demo database)
+-- Auto-Ontology output never lands in kb.*; it lives in Auto-Ontology's own database and in
+-- ontology/generated/ with its own provenance header (see PROVENANCE.md).
+CREATE TABLE IF NOT EXISTS kb.runs (
+    run_id       text PRIMARY KEY,               -- e.g. ext-20261106T1230-D2
+    kind         text NOT NULL CHECK (kind IN ('llm_extracted', 'reviewer', 'fixture')),
+    generator    text NOT NULL,                  -- script name
+    model_id     text,                           -- Bedrock inference profile, if any
+    prompt_sha   text,                           -- hash of the prompt template
+    git_commit   text,
+    started_at   timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS kb.topics (
     topic_id       text PRIMARY KEY,
     name           text NOT NULL,
     aliases        text[] NOT NULL DEFAULT '{}',
-    classification text NOT NULL REFERENCES kb.levels
+    classification text NOT NULL REFERENCES kb.levels,
+    run_id         text NOT NULL REFERENCES kb.runs,
+    provenance     text NOT NULL CHECK (provenance IN ('llm_extracted', 'reviewer', 'fixture'))
 );
 
 -- Columns shared by every fact: where it was said and how it is stamped.
@@ -98,7 +116,9 @@ CREATE TABLE IF NOT EXISTS kb.decisions (
     quote_start    int  NOT NULL,
     quote_end      int  NOT NULL,
     quote          text NOT NULL,
-    classification text NOT NULL REFERENCES kb.levels
+    classification text NOT NULL REFERENCES kb.levels,
+    run_id         text NOT NULL REFERENCES kb.runs,
+    provenance     text NOT NULL CHECK (provenance IN ('llm_extracted', 'reviewer', 'fixture'))
 );
 
 CREATE TABLE IF NOT EXISTS kb.action_items (
@@ -112,7 +132,9 @@ CREATE TABLE IF NOT EXISTS kb.action_items (
     quote_start    int  NOT NULL,
     quote_end      int  NOT NULL,
     quote          text NOT NULL,
-    classification text NOT NULL REFERENCES kb.levels
+    classification text NOT NULL REFERENCES kb.levels,
+    run_id         text NOT NULL REFERENCES kb.runs,
+    provenance     text NOT NULL CHECK (provenance IN ('llm_extracted', 'reviewer', 'fixture'))
 );
 
 CREATE TABLE IF NOT EXISTS kb.risks (
@@ -127,7 +149,9 @@ CREATE TABLE IF NOT EXISTS kb.risks (
     quote_start    int  NOT NULL,
     quote_end      int  NOT NULL,
     quote          text NOT NULL,
-    classification text NOT NULL REFERENCES kb.levels
+    classification text NOT NULL REFERENCES kb.levels,
+    run_id         text NOT NULL REFERENCES kb.runs,
+    provenance     text NOT NULL CHECK (provenance IN ('llm_extracted', 'reviewer', 'fixture'))
 );
 
 -- A change to an existing fact, said in a later meeting. The only way facts change.
@@ -150,6 +174,8 @@ CREATE TABLE IF NOT EXISTS kb.fact_events (
     quote_end      int  NOT NULL,
     quote          text NOT NULL,
     classification text NOT NULL REFERENCES kb.levels,
+    run_id         text NOT NULL REFERENCES kb.runs,
+    provenance     text NOT NULL CHECK (provenance IN ('llm_extracted', 'reviewer', 'fixture')),
     review_id      bigint,                     -- the approved review card, if one was needed
     recorded_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -172,6 +198,8 @@ CREATE TABLE IF NOT EXISTS kb.fact_links (
     quote_end      int  NOT NULL,
     quote          text NOT NULL,
     classification text NOT NULL REFERENCES kb.levels,
+    run_id         text NOT NULL REFERENCES kb.runs,
+    provenance     text NOT NULL CHECK (provenance IN ('llm_extracted', 'reviewer', 'fixture')),
     review_id      bigint,
     UNIQUE (from_kind, from_id, relation, to_kind, to_id)
 );

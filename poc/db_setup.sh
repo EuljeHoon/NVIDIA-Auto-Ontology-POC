@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 ENV=.env
 touch "$ENV"; chmod 600 "$ENV"
 for key in PG_SUPERUSER_PASSWORD PG_INGEST_PASSWORD PG_AO_CATALOG_PASSWORD PG_SERVICE_PASSWORD PG_PEOPLE_PASSWORD; do
-  grep -q "^${key}=" "$ENV" || echo "${key}=$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')" >> "$ENV"
+  grep -q "^${key}=" "$ENV" || echo "${key}=$(uv run --no-project python -c 'import secrets;print(secrets.token_urlsafe(24))')" >> "$ENV"
 done
 set -a; . "./$ENV"; set +a
 

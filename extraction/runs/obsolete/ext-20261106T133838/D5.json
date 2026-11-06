@@ -1,0 +1,142 @@
+{
+ "provenance": {
+  "kind": "llm_extracted",
+  "generator": "poc/extract.py",
+  "run_id": "ext-20261106T133838",
+  "model_id": "us.anthropic.claude-sonnet-5-5",
+  "prompt_sha": "ffe621e02d6d",
+  "git_commit": "6d70756-dirty",
+  "created_at": "2026-11-06T13:41:09-05:00",
+  "input_sha256": "da71226ac720d5c076d1b42374c5f2a325be8f12d5e759a815b13f0fa895d34b"
+ },
+ "doc_id": "D5",
+ "meeting": {
+  "meeting_id": "M5",
+  "title": "GDS working session — Service.AI ideas",
+  "date": "2026-03-24",
+  "level": "senior_director",
+  "attendees": [
+   "Luis Moreno",
+   "Ana Costa",
+   "Tomás Rivera"
+  ]
+ },
+ "segments": [
+  {
+   "start": "00:00:03",
+   "title": "Opening and pilot status"
+  },
+  {
+   "start": "00:02:35",
+   "title": "Call notes and evaluation harness"
+  },
+  {
+   "start": "00:07:59",
+   "title": "Model-year mixing risk"
+  },
+  {
+   "start": "00:12:59",
+   "title": "French pilot in Quebec"
+  },
+  {
+   "start": "00:17:04",
+   "title": "Parts catalog and escalation summary"
+  },
+  {
+   "start": "00:23:14",
+   "title": "Capacity and content audit"
+  },
+  {
+   "start": "00:24:46",
+   "title": "Wrap-up of ideas"
+  },
+  {
+   "start": "00:28:00",
+   "title": "Grounding rules follow-up"
+  }
+ ],
+ "facts": [
+  {
+   "id": "D5-DE1",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Automated evaluation harness that reruns the full question and red-team sets on every prompt, model or index change and blocks release on any ungrounded numeric value.",
+   "status": "proposed",
+   "topic": "Safety and guardrails",
+   "proposed_by": "Ana Costa",
+   "quote": "I want a harness that reruns the full question set and the full red-team set automatically on every change, every time we touch the prompts, the model, or the index, and it blocks the release if any answer contains an ungrounded numeric value.",
+   "quote_start": 3777,
+   "quote_end": 4020
+  },
+  {
+   "id": "D5-DE2",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Add two Quebec dealers to the pilot, running the assistant in French.",
+   "status": "proposed",
+   "topic": "Pilot shape",
+   "proposed_by": "Luis Moreno",
+   "quote": "So the proposal, concretely, is we add two dealers in Quebec to the pilot and we run the assistant for them in French, answering technician questions in French from French-language service content.",
+   "quote_start": 12871,
+   "quote_end": 13068
+  },
+  {
+   "id": "D5-DE3",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Link the diagnosis to the parts catalog so the assistant gives the part number, parked for phase two.",
+   "status": "proposed",
+   "topic": "Pilot shape",
+   "proposed_by": "Tomás Rivera",
+   "quote": "So my idea is, link the diagnosis to the parts catalog so it gives you the part number.",
+   "quote_start": 16846,
+   "quote_end": 16933
+  },
+  {
+   "id": "D5-DE4",
+   "kind": "decision",
+   "doc": "D5",
+   "level": "senior_director",
+   "summary": "Have the assistant auto-draft an escalation summary for the Technical Support agent on handoff.",
+   "status": "proposed",
+   "topic": "Pilot shape",
+   "proposed_by": "Tomás Rivera",
+   "quote": "My idea is, when it escalates, have the assistant auto-draft an escalation summary for the Technical Support agent.",
+   "quote_start": 19075,
+   "quote_end": 19190
+  },
+  {
+   "id": "D5-A1",
+   "kind": "action_item",
+   "doc": "D5",
+   "level": "senior_director",
+   "owner": "Ana Costa",
+   "task": "Write a one-page proposal for the automated evaluation harness covering what it reruns, what it blocks and rough cost, for Luis to take to the April 9 steering committee.",
+   "due": "2026-04-03",
+   "topic": "Safety and guardrails",
+   "quote": "April third, yes. One page, the harness, what it reruns, what it blocks, the rough cost.",
+   "quote_start": 12161,
+   "quote_end": 12249
+  },
+  {
+   "id": "D5-R1",
+   "kind": "risk",
+   "doc": "D5",
+   "level": "senior_director",
+   "description": "A question set built from call logs under-represents model-year mixing, so the evaluation could look clean while the most dangerous failure, a spec from the wrong model year, goes untested.",
+   "severity": "medium",
+   "raised_by": "Ana Costa",
+   "topic": "Wrong specification values",
+   "mitigation": "Hand-write adversarial model-year questions and make asking for the year before giving a number a pass condition in the red-team set.",
+   "quote": "A question set built from call logs under-represents model-year mixing, because technicians rarely call about it, so our evaluation could look clean while the most dangerous failure, pulling a spec from the wrong model year, goes untested.",
+   "quote_start": 8374,
+   "quote_end": 8613
+  }
+ ],
+ "changes": [],
+ "links": [],
+ "rejected": []
+}

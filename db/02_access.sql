@@ -192,17 +192,17 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA kb, review TO ingest_writer;
 
 -- Auto-Ontology: structural columns only, director rows only (RLS via its principal row).
 -- No transcript bodies, no chunks, no quotes, no embeddings.
-GRANT SELECT ON kb.levels, kb.people, kb.meetings, kb.attendance, kb.topics TO ao_catalog;
+GRANT SELECT ON kb.levels, kb.people, kb.meetings, kb.attendance, kb.topics, kb.runs TO ao_catalog;
 GRANT SELECT (doc_id, meeting_id, title, doc_type, held_on, classification) ON kb.documents TO ao_catalog;
-GRANT SELECT (decision_id, meeting_id, topic_id, summary, initial_status, proposed_by, doc_id, classification)
+GRANT SELECT (decision_id, meeting_id, topic_id, summary, initial_status, proposed_by, doc_id, classification, run_id, provenance)
     ON kb.decisions TO ao_catalog;
-GRANT SELECT (action_id, meeting_id, topic_id, owner_id, task, initial_due, doc_id, classification)
+GRANT SELECT (action_id, meeting_id, topic_id, owner_id, task, initial_due, doc_id, classification, run_id, provenance)
     ON kb.action_items TO ao_catalog;
-GRANT SELECT (risk_id, meeting_id, topic_id, raised_by, description, severity, mitigation, doc_id, classification)
+GRANT SELECT (risk_id, meeting_id, topic_id, raised_by, description, severity, mitigation, doc_id, classification, run_id, provenance)
     ON kb.risks TO ao_catalog;
-GRANT SELECT (event_id, fact_kind, fact_id, change, new_value, reason, meeting_id, doc_id, classification)
+GRANT SELECT (event_id, fact_kind, fact_id, change, new_value, reason, meeting_id, doc_id, classification, run_id, provenance)
     ON kb.fact_events TO ao_catalog;
-GRANT SELECT (link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id, classification)
+GRANT SELECT (link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id, classification, run_id, provenance)
     ON kb.fact_links TO ao_catalog;
 GRANT SELECT ON kb.decisions_current, kb.action_items_current, kb.risks_current TO ao_catalog;
 
