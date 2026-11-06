@@ -2,7 +2,7 @@
 
 An agent answers questions over leadership meeting transcripts, cites the exact passage, and shows each user only what their clearance allows. Facts (decisions, proposals, action items, risks) live in Postgres. Each fact points to a verbatim quote in the full transcript. Later meetings change facts by adding events and never overwrite them.
 
-Read `PROVENANCE.md` first to see what is real, synthetic, simulated or emulated. The old emulated PoC is frozen in `legacy/` and at git tag `v0-emulated`.
+Design diagram: `docs/architecture.md`. Read `PROVENANCE.md` first to see what is real, synthetic, simulated or emulated. The old emulated PoC is frozen in `legacy/` and at git tag `v0-emulated`.
 
 ## Status
 
@@ -26,6 +26,11 @@ uv run python poc/build_answer_key.py              # docs/scenario.md + turn anc
 uv run python poc/extract.py                       # all transcripts -> extraction/runs/<run>/   (~4 min, ~13 Bedrock calls)
 uv run python poc/extract.py --run RUN --docs D6   # add one meeting to an existing run
 uv run python poc/score_extraction.py RUN          # recall, precision, field errors, leaks
+
+# Step 3: Auto-Ontology (UI on http://localhost:3000, login in ao/.env)
+./ao/up.sh                                         # build + start in Finch (first build ~9 min)
+./ao/up.sh --creds                                 # refresh AWS SSO creds (~8 h)
+finch exec ao-backend python -m auto_ontology.semantic --database-name leadership   # compile
 
 # Step 2 demo (no model calls; uses the saved run)
 ./poc/db_setup.sh --recreate                       # empty database (everything in it is regenerable)
