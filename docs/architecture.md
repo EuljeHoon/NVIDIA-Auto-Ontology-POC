@@ -1,56 +1,60 @@
 # Architecture (current)
 
 ```mermaid
-flowchart LR
-    subgraph IN["Meeting transcripts (synthetic)"]
-        T["corpus/D1..D6.md<br/>whole transcript + invite metadata<br/>(level, attendees)"]
+flowchart TB
+    T["Meeting transcript<br/>whole text + invite metadata<br/>(level, attendees)"]
+
+    subgraph S1["Step 1: extraction - poc/extract.py"]
+        direction TB
+        M["Claude Sonnet 5.5 on Bedrock<br/>reads the whole transcript<br/>+ open earlier facts at or below its level"]
+        UP["Extra small calls per higher level<br/>(only changes and links to those facts)"]
+        G{"Quote gate<br/>exact quote, known people,<br/>real dates, real fact ids"}
+        RUN["extraction/runs/RUN/D#.json<br/>facts, changes, links, segments<br/>+ provenance"]
+        M --> UP --> G
+        G -- "pass" --> RUN
+        G -- "fail: retry once, then drop" --> M
     end
 
-    subgraph EXT["Step 1: extraction (poc/extract.py)"]
-        S55["Claude Sonnet 5.5<br/>Bedrock, gdsdev"]
-        G["Gate: verbatim quote,<br/>known people, ISO dates"]
-        R["extraction/runs/&lt;run&gt;/<br/>facts, changes, links, segments<br/>+ provenance"]
-        S55 --> G --> R
-    end
-    T -->|"whole transcript +<br/>open earlier facts at or below its level"| S55
-
-    subgraph PG["Facts Postgres (Finch, leadership-pg)"]
-        KB["kb.*: meetings, attendance, documents,<br/>chunks (full-text), decisions, action_items,<br/>risks, topics, fact_events, fact_links"]
-        RLS{{"Row-level security:<br/>level OR attended the meeting"}}
-        Q["review.cards<br/>(queue)"]
+    subgraph S2["Step 2: ingest + human review"]
+        direction TB
+        I["poc/ingest.py<br/>login ingest_writer, insert-only"]
+        NEW["New facts<br/>written directly"]
+        CARD["Review cards<br/>anything touching an earlier fact"]
+        UI{"poc/review_app.py<br/>Approve / Keep separate / Reject<br/>as the reviewer's own login"}
+        I --> NEW
+        I --> CARD --> UI
     end
 
-    subgraph ING["Step 2: ingest + review"]
-        I["poc/ingest.py<br/>(ingest_writer, insert-only)"]
-        UI["poc/review_app.py<br/>plain-sentence cards<br/>Approve / Keep separate / Reject"]
+    subgraph DB["Facts Postgres - leadership-pg"]
+        direction TB
+        KB["meetings, attendance, documents, chunks<br/>decisions, action_items, risks, topics"]
+        EV["fact_events + fact_links<br/>(changes added, never overwritten)"]
+        RLS{{"Row-level security<br/>your level OR you attended"}}
     end
-    R --> I
-    I -->|"new facts"| KB
-    I -->|"changes to earlier facts"| Q
-    Q --> UI
-    UI -->|"approved → fact_events / fact_links<br/>(never overwrite)"| KB
 
-    subgraph AO["Step 3: Auto-Ontology (Finch, 127.0.0.1 only)"]
-        AOS["Auto-Ontology c4495670<br/>backend, ingestion, UI :3000"]
-        AOPG[("ao-postgres<br/>terms, joins, vectors")]
+    subgraph S3["Step 3: Auto-Ontology - Finch, 127.0.0.1 only"]
+        direction TB
+        AO["Auto-Ontology c4495670<br/>catalog ingest + compile"]
         LL["LiteLLM proxy"]
-        AOS --- AOPG
-        AOS --> LL
+        BR["Bedrock<br/>GPT-6.1 / 5.6 Terra, Cohere embed + rerank"]
+        ONT["9 terms, 10 join edges<br/>ontology/generated/"]
+        AO --> LL --> BR
+        AO --> ONT
     end
-    LL -->|"GPT-6.1 / 5.6 Terra,<br/>Cohere embed + rerank"| BR["Amazon Bedrock"]
-    KB -->|"ao_catalog login:<br/>director rows, no quotes/transcripts"| AOS
-    AOS -->|"export"| ONT["ontology/generated/<br/>leadership.auto_ontology.json"]
 
-    subgraph ASK["Answering (today)"]
-        DQ["poc/demo_questions.py --as P#<br/>fixed SQL, runs as the person's login"]
-    end
-    KB --> RLS --> DQ
-    DQ --> ANS["Answer + status + verbatim quote<br/>+ later changes"]
+    ASK["Answer as a person<br/>poc/demo_questions.py --as P#<br/>status + quote + later changes"]
+    NEXT["Next: agent planner<br/>Auto-Ontology maps the question,<br/>SQL runs as the user"]
 
-    NEXT["Next: agent planner uses Auto-Ontology<br/>for term/join mapping, runs SQL as the user"]:::next
+    T --> M
+    RUN --> I
+    NEW --> KB
+    UI -- "approved" --> EV
+    KB -- "ao_catalog: director rows,<br/>no quotes or transcripts" --> AO
+    KB --> RLS
+    EV --> RLS
+    RLS --> ASK
     ONT -.-> NEXT
-    NEXT -.-> DQ
-    classDef next stroke-dasharray: 5 5
+    NEXT -.-> ASK
 ```
 
 ## Who sees what
