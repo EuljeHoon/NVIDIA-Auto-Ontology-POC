@@ -1,0 +1,59 @@
+{
+  "note": "Hand-written in the shape NVIDIA Auto-Ontology produces (terms, attributes, relationships). Emulated, not generated.",
+  "tables": {
+    "decisions":    {"key": "decision_id", "label": "summary"},
+    "action_items": {"key": "action_id",   "label": "task"},
+    "risks":        {"key": "risk_id",     "label": "description"},
+    "topics":       {"key": "topic_id",    "label": "name"},
+    "people":       {"key": "person_id",   "label": "name"},
+    "meetings":     {"key": "meeting_id",  "label": "title"},
+    "attendance":   {"key": "meeting_id",  "label": "person_id"},
+    "documents":    {"key": "doc_id",      "label": "title"},
+    "chunks":       {"key": "chunk_id",    "label": "heading"}
+  },
+  "terms": [
+    {"name": "Decision", "fact": true, "maps_to": "decisions", "description": "Something leadership agreed, approved, or rejected.",
+     "synonyms": ["decision", "decisions", "decide", "decided", "agreed", "approve", "approved", "reject", "rejected", "chose", "conclude"]},
+    {"name": "Action Item", "fact": true, "maps_to": "action_items", "description": "A task with an owner and a due date.",
+     "synonyms": ["action item", "action items", "task", "tasks", "todo", "follow up", "follow-ups", "assigned"]},
+    {"name": "Risk", "fact": true, "maps_to": "risks", "description": "A risk or concern raised, with severity and mitigation.",
+     "synonyms": ["risk", "risks", "concern", "concerns", "issue", "issues", "threat", "worry"]},
+    {"name": "Topic", "maps_to": "topics", "description": "Programme workstream a fact is about. Values: topics.name, topics.aliases.",
+     "synonyms": ["topic", "about", "regarding", "workstream"]},
+    {"name": "Person / Owner", "maps_to": "people", "description": "Leadership member; owner of an action item or raiser of a risk. Values: people.name, aliases, title.",
+     "synonyms": ["who", "owner", "owns", "person", "raised by"]},
+    {"name": "Meeting", "maps_to": "meetings", "description": "A leadership meeting in a series.",
+     "synonyms": ["meeting", "meetings", "session", "steering committee"]},
+    {"name": "Attendance", "maps_to": "attendance", "description": "Who attended which meeting.",
+     "synonyms": ["attended", "attend", "attending", "attendee", "attendees"]},
+    {"name": "Document", "maps_to": "documents", "description": "Transcript, memo, or minutes.",
+     "synonyms": ["document", "memo", "minutes", "transcript"]},
+    {"name": "Chunk / Passage", "maps_to": "chunks", "description": "A section of a document; the evidence every fact points to.",
+     "synonyms": ["passage", "quote", "section", "where"]}
+  ],
+  "attributes": [
+    {"name": "open", "applies_to": "action_items", "sql": "action_items.status = 'open'", "synonyms": ["open", "outstanding", "pending"]},
+    {"name": "done", "applies_to": "action_items", "sql": "action_items.status = 'done'", "synonyms": ["done", "completed", "closed"]},
+    {"name": "high severity", "applies_to": "risks", "sql": "risks.severity = 'high'", "synonyms": ["high severity", "high risk", "critical", "severe"]}
+  ],
+  "intents": [
+    {"name": "explain", "cues": ["why", "reason", "rationale", "how come"], "default_target": "Decision", "description": "Pull the source passage that justifies the fact."},
+    {"name": "lookup", "cues": ["what", "which", "who", "when", "list", "show"], "default_target": "Decision", "description": "Return matching facts with their quotes."}
+  ],
+  "relationships": [
+    {"from": "decisions.topic_id",     "to": "topics.topic_id"},
+    {"from": "decisions.meeting_id",   "to": "meetings.meeting_id"},
+    {"from": "decisions.source_chunk", "to": "chunks.chunk_id"},
+    {"from": "action_items.topic_id",  "to": "topics.topic_id"},
+    {"from": "action_items.owner_id",  "to": "people.person_id"},
+    {"from": "action_items.meeting_id","to": "meetings.meeting_id"},
+    {"from": "action_items.source_chunk", "to": "chunks.chunk_id"},
+    {"from": "risks.topic_id",         "to": "topics.topic_id"},
+    {"from": "risks.raised_by",        "to": "people.person_id"},
+    {"from": "risks.source_chunk",     "to": "chunks.chunk_id"},
+    {"from": "attendance.meeting_id",  "to": "meetings.meeting_id"},
+    {"from": "attendance.person_id",   "to": "people.person_id"},
+    {"from": "meetings.doc_id",        "to": "documents.doc_id"},
+    {"from": "chunks.doc_id",          "to": "documents.doc_id"}
+  ]
+}
