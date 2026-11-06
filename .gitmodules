@@ -1,0 +1,3 @@
+[submodule "ao/auto-ontology"]
+	path = ao/auto-ontology
+	url = https://github.com/NVIDIA/auto-ontology.git

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Bring up Auto-Ontology (pinned commit) with Finch, models on Bedrock via LiteLLM.
+# Bring up Auto-Ontology (git submodule ao/auto-ontology, pinned to c4495670) with Finch,
+# models on Bedrock via LiteLLM.
 # Usage: ./ao/up.sh            build if needed, write ao/.env if missing, start in order
 #        ./ao/up.sh --creds    only refresh the short-lived AWS credentials and restart LiteLLM
 # Secrets are generated into ao/.env (chmod 600, gitignored) and never printed.
 set -euo pipefail
 cd "$(dirname "$0")"
-AO_COMMIT=c4495670
-export AO_SRC="${AO_SRC:-$(cd ../.. && pwd)/auto-ontology}"
+export AO_SRC="$PWD/auto-ontology"
 gen() { uv run --no-project python -c 'import secrets;print(secrets.token_urlsafe(24))'; }
 
 # Short-lived Bedrock credentials from the gdsdev SSO profile (LiteLLM can't refresh SSO itself).
@@ -17,15 +17,14 @@ if [ "${1:-}" = "--creds" ]; then
   exit 0
 fi
 
-[ -d "$AO_SRC" ] || git clone -q https://github.com/NVIDIA/auto-ontology.git "$AO_SRC"
-git -C "$AO_SRC" checkout -q "$AO_COMMIT"
+[ -f "$AO_SRC/Dockerfile" ] || git -C .. submodule update --init ao/auto-ontology
 
 # Corporate TLS inspection (Zscaler) breaks HTTPS inside image builds. Add the host's extra CA certs
 # to generated Dockerfiles next to the upstream ones; upstream files stay untouched.
 mkdir -p "$AO_SRC/.corp-ca" "$AO_SRC/frontend/.corp-ca"
 cp /usr/local/share/ca-certificates/*.crt "$AO_SRC/.corp-ca/" 2>/dev/null || true
 cp /usr/local/share/ca-certificates/*.crt "$AO_SRC/frontend/.corp-ca/" 2>/dev/null || true
-grep -qx '.corp-ca/' "$AO_SRC/.git/info/exclude" || printf '.corp-ca/\nDockerfile.corp-ca\nfrontend/.corp-ca/\nfrontend/Dockerfile.corp-ca\n' >> "$AO_SRC/.git/info/exclude"
+grep -qx '.corp-ca/' "$(git -C "$AO_SRC" rev-parse --git-path info/exclude)" || printf '.corp-ca/\nDockerfile.corp-ca\nfrontend/.corp-ca/\nfrontend/Dockerfile.corp-ca\n' >> "$(git -C "$AO_SRC" rev-parse --git-path info/exclude)"
 inject='COPY .corp-ca/ /usr/local/share/ca-certificates/\nRUN mkdir -p /etc/ssl/certs && cat /usr/local/share/ca-certificates/*.crt >> /etc/ssl/certs/ca-certificates.crt\nENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt'
 sed -E "/^FROM \\\$BASE_IMG:\\\$BASE_IMG_TAG/a $inject" "$AO_SRC/Dockerfile" > "$AO_SRC/Dockerfile.corp-ca"
 sed -E "/^FROM \\\$BASE_IMG:\\\$BASE_IMG_TAG/a $inject" "$AO_SRC/frontend/Dockerfile" > "$AO_SRC/frontend/Dockerfile.corp-ca"

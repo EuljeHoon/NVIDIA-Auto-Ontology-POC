@@ -1,6 +1,6 @@
 # Auto-Ontology for this PoC (step 3)
 
-`./ao/up.sh` starts NVIDIA Auto-Ontology (commit c4495670, cloned to `../auto-ontology`) in Finch:
+`./ao/up.sh` starts NVIDIA Auto-Ontology in Finch. The source is the git submodule `ao/auto-ontology`, pinned to upstream commit c4495670 and not modified. After cloning this repo, run `git submodule update --init` (up.sh also does this).
 
 - **Models:** a LiteLLM proxy in front of Bedrock, using the `gdsdev` profile. GPT-6.1 Terra does reasoning, GPT-5.6 Terra the fast steps, and Cohere embed v4 and rerank 3.5 do search. No NVIDIA endpoints are called.
 - **Access:** it reads our facts database as `ao_catalog`, which sees director rows only and never quotes or transcripts.

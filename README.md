@@ -62,7 +62,7 @@ flowchart TB
 
     subgraph S3["Step 3: Auto-Ontology - Finch, 127.0.0.1 only"]
         direction TB
-        AO["Auto-Ontology c4495670<br/>catalog ingest + compile"]
+        AO["Auto-Ontology c4495670<br/>submodule ao/auto-ontology<br/>catalog ingest + compile"]
         LL["LiteLLM proxy"]
         BR["Bedrock<br/>GPT-6.1 / 5.6 Terra, Cohere embed + rerank"]
         ONT["9 terms, 10 join edges<br/>ontology/generated/"]
@@ -144,7 +144,7 @@ Loads a saved run. No model calls. Each meeting goes in as one transaction under
 
 Auto-Ontology reads the structure and meaning of our tables, not the transcripts.
 
-1. **Setup.** It runs unmodified in Finch:
+1. **Setup.** The source is the git submodule `ao/auto-ontology`, pinned to c4495670 and not modified. It runs in Finch:
    - backend, ingestion service and web UI
    - its own Postgres
    - a LiteLLM proxy to Bedrock
@@ -198,7 +198,7 @@ Grace doesn't see that the harness came from the senior-director brainstorm. Ana
 
 ## Run it
 
-All Python runs through uv (`uv sync` once). Bedrock uses AWS profile `gdsdev` in `us-east-1`. Containers run in Finch.
+Clone with `git clone --recurse-submodules` (or run `git submodule update --init`). All Python runs through uv (`uv sync` once). Bedrock uses AWS profile `gdsdev` in `us-east-1`. Containers run in Finch.
 
 ```bash
 # Database and checks
