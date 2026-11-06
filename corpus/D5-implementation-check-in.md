@@ -66,4 +66,4 @@ attendees: Luis Moreno; Ana Costa; Tomás Rivera
 [00:10:03] Luis Moreno: [laughs] I don't, but thank you. Okay. Good check-in, both of you. We're in better shape than the moving parts make it sound. Let's reconvene after launch. Thanks, everyone.
 [00:10:16] Ana Costa: Thanks, Luis.
 [00:10:18] Tomás Rivera: Thanks.
-[00:10:20] Luis Moreno: [Recording ends]
+[00:10:20] [Recording ends]

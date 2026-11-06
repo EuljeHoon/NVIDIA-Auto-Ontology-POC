@@ -1,6 +1,6 @@
 """The before/after demo questions, answered from Postgres as a given person. No model calls.
 
-Run: uv run python poc/demo_questions.py --as P9        (P9 Grace, director; P7 Luis; P4 Elena; P1 Karen)
+Run: uv run python poc/demo_questions.py --as P8        (P8 Ana, director; P7 Luis; P4 Elena; P1 Karen)
 
 Each answer runs as that person's own login, so row-level security decides what they see. Every row
 shows its current status, where it was said, the verbatim quote, and, if a later meeting changed it, the
@@ -12,11 +12,12 @@ import textwrap
 from common import connect, nice_date
 
 QUESTIONS = [
-    ("How many dealers are in the Service.AI pilot?",
-     "decision", "d.summary ~* '\\m(12|20|twelve|twenty)\\M[^.]*dealers' OR d.summary ~* 'dealers[^.]*\\m(12|20)\\M'"),
-    ("What happens to pilot dealers after day 90?", "decision", "d.summary ~* 'day 90|90-day term|after day'"),
-    ("Is the automated evaluation harness a launch gate?", "decision", "d.summary ~* 'harness'"),
-    ("What are Priya's open action items?", "action_item", "a.owner_id = 'P3' AND c.status = 'open'"),
+    ("How many dealers are in the Service.AI pilot?", "decision",
+     "d.summary ~* '\\m(10|20|ten|twenty)\\M[^.]*dealer'"),
+    ("When does the pilot launch?", "decision", "d.summary ~* 'launch|june|july'"),
+    ("What is the year-one cost?", "decision", "d.summary ~* 'budget|cost|\\$[0-9]'"),
+    ("Is voice input in the pilot?", "decision", "d.summary ~* 'voice'"),
+    ("What are Luis's open action items?", "action_item", "a.owner_id = 'P7' AND c.status = 'open'"),
 ]
 STATUS = {"decided": "DECIDED", "proposed": "PROPOSED (idea, not decided)", "revised": "REPLACED by a later decision", "adopted": "ADOPTED (an idea that became a decision)",
           "scrapped": "WITHDRAWN", "open": "OPEN", "done": "DONE", "dropped": "DROPPED"}

@@ -9,46 +9,32 @@ import sys
 from pathlib import Path
 
 LEVEL = {"director": 0, "senior_director": 1, "vp": 2, "ceo": 3}
-FM_KEYS = ["doc_id", "title", "doc_type", "date", "classification", "meeting_id", "attendees"]
+FM_KEYS = ["doc_id", "title", "doc_type", "date", "classification", "meeting_id", "project", "attendees"]
 TURN = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\] ([^:\]]+): (.+)$")
 END = re.compile(r"^\[\d\d:\d\d:\d\d\] \[Recording ends\]$")
 
 EXPECTED = {  # doc_id: (meeting_id, date, level)
-    "D1": ("M1", "2026-03-05", "director"),
-    "D2": ("M2", "2026-03-12", "director"),
-    "D3": ("M3", "2026-03-12", "ceo"),
-    "D4": ("M4", "2026-03-19", "vp"),
-    "D5": ("M5", "2026-03-24", "senior_director"),
-    "D6": ("M6", "2026-04-09", "director"),
+    "D1": ("M1", "2026-02-10", "director"),
+    "D2": ("M2", "2026-02-24", "senior_director"),
+    "D3": ("M3", "2026-03-10", "ceo"),
+    "D4": ("M4", "2026-03-17", "vp"),
+    "D5": ("M5", "2026-06-16", "director"),
 }
 
-# Phrases (regex, case-insensitive) that must appear in each doc: evidence the required facts are spoken.
+# Phrases that must appear: evidence the scenario's facts are spoken.
 REQUIRED = {
-    "D1": [r"option (3|three)", r"ten to fifteen|10 to 15|10-15", r"three point four|3\.4", r"eight point one|8\.1",
-           r"one point nine|1\.9", r"forty-five|\$?45", r"one in five|a fifth", r"parts chatbot", r"march ninth",
-           r"march twelfth"],
-    "D3": [r"sixty-four|64", r"forty-six|46", r"involuntary", r"embargo", r"september fifteenth|2026-09-15|september 15",
-           r"one point one|1\.10|1\.1 ?m", r"one point four five|1\.45", r"three hundred and fifty|350",
-           r"two point two five|2\.25", r"may twentieth|may 20"],
-    "D4": [r"\$?249|two forty-nine|two hundred and forty-nine", r"\$?449|four forty-nine|four hundred and forty-nine",
-           r"\$?699|six ninety-nine|six hundred and ninety-nine", r"fifty percent|50%", r"prairie compact",
-           r"palmetto compact", r"time saved", r"april second|april 2"],
-    "D5": [r"harness", r"red-team", r"quebec", r"parts catalog", r"escalation summary", r"april third|april 3",
-           r"model[- ]year", r"did not decide anything|nothing's decided|no decisions"],
-    "D6": [r"twenty dealers|20 dealers", r"june fifteenth|june 15", r"may fourteenth|may 14", r"power analysis",
-           r"harness", r"launch gate", r"sixty-one|61", r"ninety-day term|90-day term|fixed term",
-           r"april twenty-third|april 23", r"april thirtieth|april 30", r"may seventh|may 7",
-           r"april twenty-fourth|april 24"],
+    "D1": [r"bedrock", r"voice", r"ten dealers|10 dealers", r"torque", r"parts chatbot", r"nothing is decided"],
+    "D2": [r"3\.4|three point four", r"2\.7|two point seven", r"18,000|eighteen thousand", r"1\.2|one point two"],
+    "D3": [r"1\.5|one point five", r"\$4|four million", r"ninety days|90 days"],
+    "D4": [r"ten dealers|10 dealers", r"june first|june 1", r"1\.2|one point two", r"three engineers"],
+    "D5": [r"twenty dealers|20 dealers", r"july fifteenth|july 15", r"1\.45|one point four five|one forty-five",
+           r"voice", r"agentcore"],
 }
 
-# Content restricted to a level: must not appear in docs below that level.
+# Content that must not appear below its level.
 RESTRICTED = {
-    "vp": [r"\b249\b", r"\b449\b", r"\b699\b", r"forty-nine dollars", r"per rooftop", r"prairie compact", r"lakeshore machinery",
-           r"heartland loader", r"magnolia equipment", r"tidewater", r"palmetto"],
-    "ceo": [r"sixty-four roles", r"\b64\b", r"forty-six roles", r"\b46 roles", r"involuntary", r"embargo",
-            r"1\.45", r"one point four five", r"\$?350 ?k", r"three hundred and fifty thousand", r"2\.25",
-            r"backfill freeze", r"contractor seats", r"1\.24", r"ceiling of (\$|one point)"],
-    "senior_director": [r"quebec dealers in french", r"parts catalog", r"escalation summary"],
+    "senior_director": [r"3\.4 hours|three point four hours", r"2\.7|two point seven", r"fourteen million|\$14", r"18,000|eighteen thousand"],
+    "ceo": [r"1\.5 million|one point five million|\$1\.5", r"four million|\$4 ?m", r"roi checkpoint"],
 }
 
 

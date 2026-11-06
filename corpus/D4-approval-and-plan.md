@@ -69,4 +69,4 @@ attendees: Elena Park; Luis Moreno
 [00:09:37] Luis Moreno: It is. Thanks, Elena. I'll get those reqs to recruiting and start lining up candidates this week.
 [00:09:45] Elena Park: Perfect. I'll stop the recording there. Go spread the good news.
 [00:09:51] Luis Moreno: Will do.
-[00:09:53] Elena Park: [Recording ends]
+[00:09:53] [Recording ends]

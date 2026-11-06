@@ -74,4 +74,4 @@ attendees: Elena Park; Luis Moreno; David Okafor
 [00:09:27] Elena Park: [laughs] Exactly. Twenty percent faster, two million saved. That's the whole story upstairs. Okay. Thank you both. Luis, I'll watch for that one-pager on the sixth.
 [00:09:40] Luis Moreno: You'll have it.
 [00:09:42] Elena Park: Great. That's a wrap.
-[00:09:45] Elena Park: [Recording ends]
+[00:09:45] [Recording ends]

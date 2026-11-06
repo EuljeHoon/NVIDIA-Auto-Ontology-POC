@@ -19,26 +19,13 @@ An agent answers leadership questions over meeting transcripts. It cites the exa
 
 ## Scenario
 
-See `docs/scenario.md`. It has 10 fictional people at 4 levels and 6 transcripts (D1–D6) in date order. D5 is a brainstorm with no decisions. D6 is the follow-up meeting used for the live before/after demo: the pilot goes from 12 to 20 dealers, the day-90 default is withdrawn, and the harness idea is adopted.
+`docs/scenario.md`: 7 fictional people at 4 levels, and 5 short transcripts (D1–D5) following Service.AI from idea (director) to VP, to CEO, back down to approval, and to implementation three months later. The implementation meeting changes the plan: 20 dealers, July 15 launch, $1.45M, voice input dropped.
 
 ## State
 
-| Step | Tag | What |
-|---|---|---|
-| 0 | `v0-emulated` | Old SQLite PoC with an emulated ontology. Frozen in `legacy/`. |
-| 1 | `step-1` | Extraction plus quote gate. 99% of expected facts found, 93–97% of extracted facts correct, 13/13 changes, 0 leaks. |
-| 2 | `step-2` | Ingest, review queue and before/after demo (`docs/step2/`) |
-| 3 | `step-3` | Auto-Ontology running. First compile produced 9 terms and 10 join edges (`ontology/generated/`). |
-
-## Known limits
-
-- **Demo questions are fixed SQL.** There's no agent planner yet.
-- **No embeddings on chunks yet.** Only full-text search works.
-- **The review page sign-in is a name picker,** for local use only.
-- **Topics are the model's free-text names,** with no merging.
-- **Links are the weakest extraction output** (43–50% correct). The review queue is where people catch the wrong ones.
-- **Scores are likely optimistic,** because the same kind of LLM wrote the transcripts and extracts from them.
-- **Auto-Ontology quirks:** embeddings are zero-padded to its hardcoded 2048 dimensions. The image build needs the corporate CA. The AWS SSO credentials need refreshing every ~8 h (`./ao/up.sh --creds`).
+- Clean slate: the database holds only the people, and there are no extraction runs and no Auto-Ontology catalog. The user runs each document step by step (README, "Run it yourself").
+- Earlier versions are in git history: `v0-emulated` (SQLite, emulated), `step-1`/`step-2` (six-meeting corpus, scored extraction, review demo), `step-3` (Auto-Ontology first compile).
+- `extract.py` is still one-pass. Two-pass with a Postgres lookup is agreed but not built (README, Scalability item 1).
 
 ## Next
 
