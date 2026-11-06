@@ -1,0 +1,16 @@
+# Our facts database (separate from Auto-Ontology's own metadata Postgres).
+# Start with: poc/db_setup.sh   (reads passwords from the repo-root .env, which is gitignored)
+services:
+  leadership-pg:
+    image: pgvector/pgvector:pg17
+    container_name: leadership-pg
+    environment:
+      POSTGRES_PASSWORD: ${PG_SUPERUSER_PASSWORD:?set PG_SUPERUSER_PASSWORD in .env}
+      POSTGRES_DB: leadership
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - leadership-pgdata:/var/lib/postgresql/data
+
+volumes:
+  leadership-pgdata:

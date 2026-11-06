@@ -1,13 +1,12 @@
 ---
-doc_id: D1
-title: ATO Steering Committee — Service.AI go/no-go (transcript)
+doc_id: D2
+title: ATO Steering Committee — Service.AI go/no-go
 doc_type: transcript
 date: 2026-03-12
 classification: director
-meeting_id: M1
+meeting_id: M2
+attendees: Elena Park; Marcus Webb; Priya Nair; David Okafor; Hannah Brandt; Luis Moreno; Grace Liu; Tomás Rivera
 ---
-
-## [S01] Opening and agenda
 
 [00:00:04] Elena Park: Okay, I think we have everyone. Tomás, are you on? I can see your name but no video.
 [00:00:12] Tomás Rivera: I'm here. Camera's off, I'm on the contact center floor today and it's loud. I'll stay on mute unless I need to jump in.
@@ -23,9 +22,6 @@ meeting_id: M1
 [00:03:32] Elena Park: Agreed, dealer technicians only for now. Okay. One more housekeeping thing. This meeting is being recorded and transcribed for the ATO record. The transcript goes to everyone on the steering committee distribution. So, you know, keep that in mind.
 [00:03:49] Marcus Webb: Which is a polite way of saying don't say anything stupid.
 [00:03:55] Elena Park: [laughs] It's a polite way of saying some things belong in other rooms. Alright. David, you're up first with the business case.
-
-## [S02] Business case and ROI
-
 [00:04:05] David Okafor: Thanks. So I'm not going to re-read the memo. I'll hit the three numbers that matter and then I want Marcus to poke at them, because he will anyway.
 [00:04:17] Marcus Webb: I will.
 [00:04:19] David Okafor: Number one is time-to-diagnose. Across the dealer network, from the warranty claim data and the dealer management system samples we got from about forty dealers, the average time from a machine arriving in the bay to a confirmed diagnosis is about three point four hours for anything that isn't routine maintenance. For hydraulic and electrical faults it's worse, closer to five. And a lot of that time is not the tech wrenching. It's the tech looking for the right procedure, or waiting on a callback.
@@ -58,9 +54,6 @@ meeting_id: M1
 [00:10:44] Marcus Webb: Comfortable enough to keep talking. I want a baseline. If we pilot, I want the warranty and repeat-repair numbers for those pilot dealers baselined before launch, by my team, not by the project team. No offense.
 [00:10:59] David Okafor: None taken. That's actually better for us.
 [00:11:03] Elena Park: Okay, that's an action for Marcus, we'll capture it at the end. Priya, build versus buy.
-
-## [S03] Build in-house vs buy vs outsource
-
 [00:11:11] Priya Nair: Okay. So the memo lays out three options and I'll go fast. Option one is buy a vendor product. There are three or four companies selling what they call AI for field service as a hosted product, and we talked to two of them seriously. Option two is outsource the build. An integration partner builds it for us in our cloud account, hands it over, and we run it afterwards. Option three is build it in-house, with Luis's Global Data Science team, in the AWS account we already run the dealer portal in, and we own the content pipeline, the guardrails and the evaluation.
 [00:11:44] Marcus Webb: And the memo recommends three.
 [00:11:46] Priya Nair: The memo recommends three. I'll be honest, I started this exercise leaning toward option two, and Luis talked me out of it. So I'll let him make the case, and then I'll tell you what still worries me.
@@ -97,9 +90,6 @@ meeting_id: M1
 [00:18:00] Priya Nair: It will be.
 [00:18:02] David Okafor: No objection.
 [00:18:04] Elena Park: Good. Moving on. David, you and Luis on data readiness.
-
-## [S04] Data readiness: service manuals and knowledge articles
-
 [00:18:09] David Okafor: Okay. So this is the part that keeps me up more than the AI part, honestly. The assistant is only as good as what it's reading. Let me give the good news first. For current-production machines, the compact track loaders, skid-steers, mini excavators, the service manuals are in good shape. They're structured, they're in the content management system, they have revision numbers, and the torque tables and hydraulic specs are in proper tables, not pictures.
 [00:18:40] Luis Moreno: We tested that in the ingest spike last month. On current-production manuals, the extraction of spec tables was clean on something like ninety-five percent of the pages we sampled. The misses were mostly tables that run across two pages.
 [00:18:57] David Okafor: The bad news is everything older. Pre-2015 serial ranges, and some of the attachments. My worry is the older machines, the pre-2015 serial ranges, where the manuals are scanned PDFs and a lot of the hydraulic schematics are barely readable. And those are exactly the machines that come in with weird problems, because they're old.
@@ -132,9 +122,6 @@ meeting_id: M1
 [00:23:54] Hannah Brandt: Which the Quebec dealers would notice in about a day.
 [00:23:59] Priya Nair: Right. So it's another reason for English first.
 [00:24:03] Elena Park: We'll lock that in under pilot scope. Okay, safety. This is the big one, so let's take our time.
-
-## [S05] Safety, hallucination risk and guardrails
-
 [00:24:12] Elena Park: Luis, you wrote the safety section of the pre-read. Start there.
 [00:24:17] Luis Moreno: Okay. So let me be blunt about what these systems do wrong, because I think the demos make people optimistic. They're very good at sounding right. They're less good at being right about specific numbers. And in our world the specific numbers are the dangerous part. Torque specs on wheel nuts, on the boom pivot pins, hydraulic relief pressures, charge pressures, accumulator pre-charge. If a tech torques a wheel nut to the wrong value, a wheel can come off. If a tech sets a relief valve wrong, a hose can let go.
 [00:24:55] David Okafor: And a hose letting go at, what, three thousand PSI, that's an injection injury. That's not a warranty claim, that's a hospital.
@@ -177,9 +164,6 @@ meeting_id: M1
 [00:31:58] Luis Moreno: Some of them, yes. Sorry, Tomás.
 [00:32:02] Tomás Rivera: I'm keeping a list.
 [00:32:05] Elena Park: [laughs] Keep the list. It's going to matter. Okay, Grace, legal.
-
-## [S06] Legal liability and dealer terms
-
 [00:32:10] Grace Liu: Thanks. I'll try to be short, though it's not my natural state. [laughs] Three things. Liability, dealer terms, and logs.
 [00:32:19] Grace Liu: On liability. Today, if a technician follows the published service manual and something goes wrong, the question is whether the manual was right and whether the tech followed it. With Service.AI there's a third question, which is whether our tool told the tech something the manual didn't say. That's new exposure, and it's exposure that sits with us, not the dealer. The design Priya and Luis just described, where numbers are quoted not generated, helps a lot. It means in most cases the answer to the third question is, the tool showed you the manual.
 [00:32:59] David Okafor: Does that hold up? Legally, I mean.
@@ -204,9 +188,6 @@ meeting_id: M1
 [00:36:13] Marcus Webb: Grace, one thing. Insurance. Do we need to call the broker?
 [00:36:18] Grace Liu: I've already asked. Our product liability policy probably covers it, but I want it in writing, and I'll have the answer before the readiness review.
 [00:36:29] Elena Park: Good. Add that to Grace's list. Next, sign-in and cost. Priya.
-
-## [S07] Dealer sign-in through Bobcat Direct and cost per conversation
-
 [00:36:35] Priya Nair: Okay. Sign-in first, it's the easy one. Every dealer technician who'd use this already has a Bobcat Direct account. Bobcat Direct already handles their sign-in, through our identity provider, and it already knows which dealer they belong to and what their role is. Service technician, service manager, parts counter, and so on. So Service.AI lives inside Bobcat Direct, behind the same sign-in. No new account, no new password.
 [00:37:03] Hannah Brandt: Thank you. That's the single biggest thing for dealers.
 [00:37:08] Priya Nair: And it matters for control, too. If a technician leaves the dealership, the dealer's admin turns off their Bobcat Direct account, and they lose Service.AI the same moment. We don't maintain a separate user list.
@@ -237,9 +218,6 @@ meeting_id: M1
 [00:41:27] Hannah Brandt: That's right. I'll be careful with the council chair on that.
 [00:41:32] Marcus Webb: Please don't let anybody float a number to a dealer.
 [00:41:37] Hannah Brandt: Nobody's floating numbers.
-
-## [S08] Technical Support impact and escalation capacity
-
 [00:41:40] Marcus Webb: Okay, while we're on money, I have to ask the obvious one, and I'd rather ask it here than have someone ask it in the hallway. If this works, and the techs stop calling Technical Support for the routine stuff, what does that mean for Tier-1 headcount in the contact center? Because the memo has a deflection assumption in it, and a deflection assumption is a headcount assumption whether we say it or not.
 [00:42:10] Elena Park: Marcus, I'm going to take that to executive session. It's a fair question and it deserves a proper conversation, but not in this forum and not on a recorded transcript.
 [00:42:24] Marcus Webb: Understood. I'm fine with that.
@@ -257,9 +235,6 @@ meeting_id: M1
 [00:44:42] Elena Park: Let's capture that as part of the escalation design you're already owning. Bring the staffing ask with it, and we'll fund the backfill for the pilot period.
 [00:44:54] Marcus Webb: For the pilot period. I want to be clear that's a pilot cost.
 [00:45:00] Elena Park: For the pilot period. Okay. Thank you, Tomás. Genuinely.
-
-## [S09] Pilot scope and success metrics
-
 [00:45:05] Elena Park: Okay. Pilot scope. Hannah, you and David.
 [00:45:09] Hannah Brandt: So the memo proposed ten to fifteen dealers. My recommendation is twelve, six in the Midwest and six in the Southeast. Why those two regions. The Midwest has our densest dealer network and a lot of ag and construction mix, so we'll see variety. The Southeast has a lot of rental and landscape customers, high hours on machines, high service volume. Both are English-speaking, and both have territory managers who are, frankly, the ones I trust most to run a pilot without drama.
 [00:45:43] David Okafor: And I'd add, both regions have a decent mix of big multi-rooftop dealers and single-store dealers. I didn't want twelve flagships. If it only works at the flagships, we haven't learned much.
@@ -292,9 +267,6 @@ meeting_id: M1
 [00:50:01] Marcus Webb: And what happens if we trip the safety gate? If we find an ungrounded number in week three?
 [00:50:10] Luis Moreno: We pause. Not the whole pilot necessarily, but that capability, until we know why.
 [00:50:16] Elena Park: Agreed, that's the right instinct. Pause first, explain second.
-
-## [S10] Go/no-go decision and conditions
-
 [00:50:21] Elena Park: Okay. We're at the part I've been waiting for. Before I ask for the decision, let me play back the conditions I've heard, because I don't want us to vote on a vibe. Condition one, safety. Luis's evaluation set and red-team set pass, with zero ungrounded numeric specifications, before any dealer goes live. Condition two, legal. The pilot addendum is drafted, reviewed by the dealer council chair, and signed by every pilot dealer, and Grace has the insurance answer in writing. Condition three, Technical Support. Tomás's escalation desk is staffed and the warm handoff works end to end, with the conversation attached. Condition four, cost. Priya's cost model is approved by Marcus, with the hard cap and alerting live. Did I miss anything?
 [00:51:11] Priya Nair: Security review. We'll do the standard security review on the platform setup and the portal integration. I'd make that a condition too, it's not optional anyway.
 [00:51:23] Elena Park: Fine, that's condition five. Security review passed. Anything else?
@@ -333,9 +305,6 @@ meeting_id: M1
 [00:55:18] Elena Park: Good question. We'll decide that well before day ninety. The default is the pilot dealers keep access while we decide on the second wave. I don't want to take a tool away from a dealer who's using it.
 [00:55:34] Luis Moreno: That also helps my analysis. If people stop using it the moment they know it's going away, it muddies the last few weeks.
 [00:55:44] Elena Park: Okay. Let's do owners and dates. I'll read them out and you shout if I've got it wrong.
-
-## [S11] Owners, due dates and close
-
 [00:55:53] Elena Park: Priya, you own the architecture and security review of the platform setup, due April second.
 [00:56:00] Priya Nair: April second. Yes.
 [00:56:02] Elena Park: Priya, you also own the cost model, per conversation and per resolved question, with the hard cap and alerting, to Marcus by March twenty-sixth.
