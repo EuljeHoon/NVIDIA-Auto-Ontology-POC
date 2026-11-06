@@ -1,0 +1,29 @@
+# LiteLLM proxy: OpenAI-style API in front of Bedrock, for Auto-Ontology only.
+# Names start with "aws/" because Auto-Ontology sends only openai/, azure/ and aws/ models to its
+# OpenAI-compatible client. Credentials: the gdsdev SSO profile, mounted read-only.
+model_list:
+  - model_name: aws/gpt-6.1-terra          # REASONING: builds the ontology, writes SQL
+    litellm_params:
+      model: bedrock/converse/us.openai.gpt-6.1-terra
+      aws_region_name: us-east-1
+  - model_name: aws/gpt-5.6-terra          # NON_REASONING: intent, entities, SQL checks
+    litellm_params:
+      model: bedrock/converse/us.openai.gpt-5.6-terra
+      aws_region_name: us-east-1
+  - model_name: aws/cohere-embed-v4        # EMBED
+    litellm_params:
+      model: bedrock/cohere.embed-v4:0
+      aws_region_name: us-east-1
+  - model_name: aws/cohere-rerank-v3-5     # RERANK
+    litellm_params:
+      model: bedrock/arn:aws:bedrock:us-east-1::foundation-model/cohere.rerank-v3-5:0
+      aws_region_name: us-east-1
+
+litellm_settings:
+  callbacks: pad_embeddings.pad   # zero-pad embeddings to 2048 (see pad_embeddings.py)
+  drop_params: true          # drop OpenAI/NVIDIA-only fields Bedrock does not accept
+  request_timeout: 600
+  num_retries: 2
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

@@ -2,7 +2,7 @@
 
 An agent answers questions over leadership meeting transcripts, cites the exact passage, and shows each user only what their clearance allows. Facts (decisions, proposals, action items, risks) live in Postgres. Each fact points to a verbatim quote in the full transcript. Later meetings change facts by adding events and never overwrite them.
 
-Read `PROVENANCE.md` first to see what is real, synthetic, simulated or emulated. Auto-Ontology has **not** run yet. The old emulated PoC is frozen in `legacy/` and at git tag `v0-emulated`.
+Read `PROVENANCE.md` first to see what is real, synthetic, simulated or emulated. The old emulated PoC is frozen in `legacy/` and at git tag `v0-emulated`.
 
 ## Status
 
@@ -12,7 +12,7 @@ Read `PROVENANCE.md` first to see what is real, synthetic, simulated or emulated
 | Postgres: row-level security (level or attendance), facts never overwritten, review queue, Auto-Ontology login | done, `uv run python poc/test_db.py` (36 checks) |
 | Step 1: extraction with Claude Sonnet 5.5 on Bedrock, verbatim-quote gate, scored against the answer key | done, see below |
 | Step 2: ingest into Postgres, plus a review page for non-engineers | done, see below |
-| Step 3: Auto-Ontology (LiteLLM in front of Bedrock, run in Finch) | later |
+| Step 3: Auto-Ontology (LiteLLM in front of Bedrock, run in Finch) | done, see `ao/README.md` |
 
 ## Run
 

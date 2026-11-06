@@ -2,3 +2,5 @@ build/
 __pycache__/
 *.pyc
 .env
+
+ao/.aws-creds.env

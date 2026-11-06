@@ -1,0 +1,84 @@
+# Auto-Ontology stack for this PoC, run with Finch. Adapted from upstream docker-compose.yml at the
+# pinned commit (see ao/README.md), with these changes:
+#   - every port binds to 127.0.0.1 only (FastAPI trusts a user-id header; ingestion has no auth)
+#   - no pgAdmin
+#   - a LiteLLM proxy in front of Bedrock replaces NVIDIA NIM endpoints
+#   - joins leadership-net so it can read our facts database as the restricted login ao_catalog
+#   - start order is handled by ao/up.sh, not depends_on conditions
+#   - builds use Dockerfile.corp-ca: upstream Dockerfile plus the host's corporate CA (ao/up.sh)
+services:
+  postgres:                       # Auto-Ontology's own metadata, catalog, ontology and vectors
+    image: pgvector/pgvector:pg17
+    container_name: ao-postgres
+    restart: unless-stopped
+    ports: ["127.0.0.1:55433:5432"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DATABASE}
+    volumes: [ao_postgres_data:/var/lib/postgresql/data]
+
+  litellm:
+    image: ghcr.io/berriai/litellm@sha256:c560d317136880ea92d62334d4367ab10955b1af189dd3ea24f6551290b1d6c1  # v1.108.0
+    container_name: ao-litellm
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    ports: ["127.0.0.1:4000:4000"]
+    env_file: [.env, .aws-creds.env]
+    environment:
+      AWS_REGION: us-east-1
+    volumes: ["./litellm.yaml:/app/config.yaml:ro", "./pad_embeddings.py:/app/pad_embeddings.py:ro"]
+
+  auto-ontology-migrate:
+    build: {context: "${AO_SRC}", dockerfile: Dockerfile.corp-ca}
+    image: auto-ontology:c449567
+    container_name: ao-migrate
+    env_file: [.env]
+    command: ["migrate"]
+    restart: "no"
+
+  ingestion-service:
+    image: auto-ontology:c449567
+    container_name: ao-ingestion
+    restart: unless-stopped
+    command: ["ingestion_service"]
+    ports: ["127.0.0.1:3002:3002"]
+    env_file: [.env]
+
+  auto-ontology:
+    image: auto-ontology:c449567
+    container_name: ao-backend
+    restart: unless-stopped
+    ports: ["127.0.0.1:3001:3001"]
+    env_file: [.env]
+    environment:
+      INGESTION_SERVICE_URL: http://ingestion-service:3002
+
+  frontend-migrate:
+    build:
+      context: "${AO_SRC}/frontend"
+      dockerfile: Dockerfile.corp-ca
+      args: {PYTHON_API_URL: "http://auto-ontology:3001"}
+    image: auto-ontology-frontend:c449567
+    container_name: ao-frontend-migrate
+    working_dir: /app/migrate
+    env_file: [.env]
+    command: ["sh", "prisma/migrate.sh"]
+    restart: "no"
+
+  auto-ontology-frontend:
+    image: auto-ontology-frontend:c449567
+    container_name: ao-frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    env_file: [.env]
+    environment:
+      PYTHON_API_URL: http://auto-ontology:3001
+
+volumes:
+  ao_postgres_data:
+
+networks:
+  default:
+    name: leadership-net
+    external: true

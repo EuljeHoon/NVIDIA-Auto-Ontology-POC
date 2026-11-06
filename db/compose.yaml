@@ -14,3 +14,8 @@ services:
 
 volumes:
   leadership-pgdata:
+
+# Named network so Auto-Ontology's containers (ao/compose.yaml) can reach this database by name.
+networks:
+  default:
+    name: leadership-net
