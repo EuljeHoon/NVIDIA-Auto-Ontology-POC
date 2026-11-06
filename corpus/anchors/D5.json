@@ -1,0 +1,115 @@
+[
+  {
+    "id": "DE12",
+    "turns": [
+      "00:01:58",
+      "00:02:33"
+    ],
+    "keyword": "ten dealers to twenty dealers"
+  },
+  {
+    "id": "DE13",
+    "turns": [
+      "00:02:48",
+      "00:03:06"
+    ],
+    "keyword": "June first to July fifteenth"
+  },
+  {
+    "id": "DE14",
+    "turns": [
+      "00:05:20",
+      "00:06:11"
+    ],
+    "keyword": "quoted from the manual, never generated"
+  },
+  {
+    "id": "DE15",
+    "turns": [
+      "00:03:27",
+      "00:08:30"
+    ],
+    "keyword": "one point four five million"
+  },
+  {
+    "id": "DE4:scrapped",
+    "turns": [
+      "00:04:39",
+      "00:05:05"
+    ],
+    "keyword": "withdrawn from the pilot"
+  },
+  {
+    "id": "A1:done",
+    "turns": [
+      "00:00:33"
+    ],
+    "keyword": "took Service.AI to Elena"
+  },
+  {
+    "id": "A2:done",
+    "turns": [
+      "00:00:33"
+    ],
+    "keyword": "year-one cost estimate"
+  },
+  {
+    "id": "A3:done",
+    "turns": [
+      "00:00:33"
+    ],
+    "keyword": "call volume"
+  },
+  {
+    "id": "A8:done",
+    "turns": [
+      "00:01:08"
+    ],
+    "keyword": "All three are hired"
+  },
+  {
+    "id": "A9:done",
+    "turns": [
+      "00:01:38"
+    ],
+    "keyword": "that's delivered"
+  },
+  {
+    "id": "R5:closed",
+    "turns": [
+      "00:01:08"
+    ],
+    "keyword": "that risk is closed"
+  },
+  {
+    "id": "A10",
+    "turns": [
+      "00:07:51",
+      "00:08:04"
+    ],
+    "keyword": "numeric-quote check"
+  },
+  {
+    "id": "A11",
+    "turns": [
+      "00:08:09",
+      "00:08:18"
+    ],
+    "keyword": "escalation desk for twenty dealers"
+  },
+  {
+    "id": "A12",
+    "turns": [
+      "00:08:30"
+    ],
+    "keyword": "telling Elena about the cost increase"
+  },
+  {
+    "id": "R6",
+    "turns": [
+      "00:06:46",
+      "00:07:15"
+    ],
+    "keyword": "usage cost per conversation"
+  }
+]

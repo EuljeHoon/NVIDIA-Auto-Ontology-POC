@@ -1,0 +1,11 @@
+[
+  {"id": "DE10", "turns": ["00:01:08", "00:01:33"], "keyword": "ten dealers, launch June first, built in-house on AWS Bedrock"},
+  {"id": "DE11", "turns": ["00:02:23", "00:02:36"], "keyword": "working build budget of one point two million dollars"},
+  {"id": "DE1:revised", "turns": ["00:01:50", "00:02:04"], "keyword": "the assistant itself"},
+  {"id": "DE2:revised", "turns": ["00:01:50", "00:02:04"], "keyword": "the ten-dealer pilot"},
+  {"id": "DE3:revised", "turns": ["00:01:50", "00:02:04"], "keyword": "building it on Bedrock in our own account"},
+  {"id": "A7:done", "turns": ["00:00:21", "00:08:21"], "keyword": "the pilot is approved"},
+  {"id": "A8", "turns": ["00:03:49", "00:07:42"], "keyword": "three engineers"},
+  {"id": "A9", "turns": ["00:05:40", "00:07:42"], "keyword": "implementation plan"},
+  {"id": "R5", "turns": ["00:04:29", "00:04:49"], "keyword": "hiring delays push the June first launch"}
+]
