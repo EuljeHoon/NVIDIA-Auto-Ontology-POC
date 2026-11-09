@@ -147,6 +147,17 @@ tasks:
         delete_all_data('leadership'); [run_ingest(c) for c in get_connectors()]; print('catalog rebuilt')" 2>&1
         | grep -E "catalog rebuilt|Error"
       - finch exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
+      - task: ao:prompt
+
+  ao:prompt:
+    desc: Load ao/custom_prompt.md as Auto-Ontology's custom chat prompt (Settings > Custom Prompts)
+    cmd: >-
+      finch exec -i ao-backend python -c "import sys, psycopg;
+      from auto_ontology.infra.postgres import get_postgres_connection_string as cs;
+      text = sys.stdin.read();
+      c = psycopg.connect(cs()); c.execute('INSERT INTO frontend.prompts (id, content) VALUES (%s, %s)
+      ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content', ('4c0a5e1e-0000-4000-8000-00000000c0de', text));
+      c.commit(); print('custom prompt loaded,', len(text.splitlines()), 'lines')" < ao/custom_prompt.md 2>&1 | grep -v "wrapper: patched"
 
   ao:users:
     desc: Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana); passwords go to ao/.users.env

@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS kb.meetings (
     meeting_id     text PRIMARY KEY,
     title          text NOT NULL,
     held_on        date NOT NULL,
-    series         text,
+    project        text NOT NULL,             -- from the transcript header, e.g. Service.AI
     classification text NOT NULL REFERENCES kb.levels
 );
 

@@ -371,7 +371,7 @@ def extract_doc(model, run_dir, path, people):
                        "input_sha256": hashlib.sha256(path.read_bytes()).hexdigest()},
         "doc_id": doc,
         "meeting": {"meeting_id": meta["meeting_id"], "title": meta["title"], "date": meta["date"],
-                    "level": level, "attendees": meta["attendees"]},
+                    "project": meta["project"], "level": level, "attendees": meta["attendees"]},
         "segments": base["segments"],
         "facts": new_facts, "changes": changes, "links": links, "rejected": rejected,
     }

@@ -126,7 +126,8 @@ CREATE POLICY reviewer_answers ON review.cards FOR UPDATE
 CREATE OR REPLACE VIEW kb.decisions_current WITH (security_invoker = true) AS
 SELECT d.decision_id, d.meeting_id, d.topic_id, d.summary, d.proposed_by, d.classification,
        coalesce(e.new_value, d.initial_status) AS status,
-       e.meeting_id AS status_changed_in
+       e.meeting_id AS status_changed_in,
+       d.initial_status
 FROM kb.decisions d
 LEFT JOIN LATERAL (
     SELECT fe.new_value, fe.meeting_id
@@ -140,7 +141,8 @@ CREATE OR REPLACE VIEW kb.action_items_current WITH (security_invoker = true) AS
 SELECT a.action_id, a.meeting_id, a.topic_id, a.owner_id, a.task, a.classification,
        coalesce(s.new_value, 'open') AS status,
        coalesce(d.new_value::date, a.initial_due) AS due,
-       s.meeting_id AS status_changed_in
+       s.meeting_id AS status_changed_in,
+       a.initial_due
 FROM kb.action_items a
 LEFT JOIN LATERAL (
     SELECT fe.new_value, fe.meeting_id

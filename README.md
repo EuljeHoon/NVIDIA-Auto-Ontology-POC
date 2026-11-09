@@ -187,6 +187,7 @@ What breaks or needs work:
 | `task ask AS=P1` / `task compare` | Demo questions as one person, or as one person per level. |
 | `task snapshot NAME=before` / `task diff` | Save every level's answers, then show what changed between two saves. |
 | `task ao:refresh` | Re-catalog and recompile Auto-Ontology after ingesting. |
+| `task ao:prompt` | Load `ao/custom_prompt.md` (how to filter by project and build timelines) into Auto-Ontology's chat prompt. `ao:rebuild` runs it too. |
 | `task ao:rebuild` | Rebuild the ontology from scratch, after editing `db/04_catalog.sql` or a compile that ran while credentials were expired. |
 | `task reset` | Wipe the facts database back to the people (asks first). |
 

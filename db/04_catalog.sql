@@ -20,11 +20,11 @@ COMMENT ON COLUMN kb.people.title IS 'Job title, e.g. Senior Director, Global Da
 COMMENT ON COLUMN kb.people.level IS 'Clearance level of the person. Joins kb.levels.level.';
 COMMENT ON COLUMN kb.people.aliases IS 'Other names the person goes by (first name, role), lower case.';
 
-COMMENT ON TABLE kb.meetings IS 'Leadership meetings. Every decision, action item, risk and change was said in one meeting. Use title and held_on for display.';
+COMMENT ON TABLE kb.meetings IS 'Leadership meetings, one per transcript. Every decision, action item, risk and change was said in one meeting. Use title and held_on for display, held_on to order events in time, and project to select a project.';
 COMMENT ON COLUMN kb.meetings.meeting_id IS 'Meeting id, e.g. M4.';
 COMMENT ON COLUMN kb.meetings.title IS 'Meeting title, e.g. Service.AI approval and plan.';
 COMMENT ON COLUMN kb.meetings.held_on IS 'Date the meeting was held.';
-COMMENT ON COLUMN kb.meetings.series IS 'Project or meeting series the meeting belongs to, e.g. Service.AI.';
+COMMENT ON COLUMN kb.meetings.project IS 'Project the meeting is about, e.g. Service.AI. Filter on this for questions about a project; topic names are not a reliable project filter.';
 COMMENT ON COLUMN kb.meetings.classification IS 'Clearance level of the meeting. Joins kb.levels.level.';
 
 COMMENT ON TABLE kb.attendance IS 'Who attended which meeting (from the invite). One row per person per meeting.';
@@ -51,7 +51,7 @@ COMMENT ON COLUMN kb.runs.git_commit IS 'Git commit of the code that ran.';
 COMMENT ON COLUMN kb.runs.started_at IS 'When the run started.';
 
 -- Facts, current state -----------------------------------------------------------------------------
-COMMENT ON VIEW kb.decisions_current IS 'Every decision or proposal from the meetings, with its status today (after later changes). One row per decision. summary is the decision in words.';
+COMMENT ON VIEW kb.decisions_current IS 'Every decision or proposal from the meetings, with its first and current status. One row per decision. summary is the decision in words. For how decisions changed over time, use decision_changes (status changes) and fact_relations (which later decision replaced or adopted which earlier one).';
 COMMENT ON COLUMN kb.decisions_current.decision_id IS 'Decision id, e.g. D4-DE2 (document D4, decision 2).';
 COMMENT ON COLUMN kb.decisions_current.meeting_id IS 'Meeting where it was first said. Joins kb.meetings.meeting_id.';
 COMMENT ON COLUMN kb.decisions_current.topic_id IS 'Topic it is filed under. Joins kb.topics.topic_id.';
@@ -60,6 +60,7 @@ COMMENT ON COLUMN kb.decisions_current.proposed_by IS 'Person who proposed it, i
 COMMENT ON COLUMN kb.decisions_current.classification IS 'Clearance level of the decision. Joins kb.levels.level.';
 COMMENT ON COLUMN kb.decisions_current.status IS 'Status today: proposed (an idea), decided, revised (replaced or adopted by a later decision) or scrapped (withdrawn).';
 COMMENT ON COLUMN kb.decisions_current.status_changed_in IS 'Meeting where the status last changed, if it changed. Joins kb.meetings.meeting_id.';
+COMMENT ON COLUMN kb.decisions_current.initial_status IS 'Status when first recorded: proposed (an idea) or decided. With decision_changes this gives the full history: initial_status at the meeting held_on, then each change.';
 
 COMMENT ON VIEW kb.action_items_current IS 'Every action item (task) from the meetings, with its status and due date today. One row per task. task is the work in words.';
 COMMENT ON COLUMN kb.action_items_current.action_id IS 'Action item id, e.g. D4-A1.';
@@ -71,6 +72,7 @@ COMMENT ON COLUMN kb.action_items_current.classification IS 'Clearance level of 
 COMMENT ON COLUMN kb.action_items_current.status IS 'Status today: open, done or dropped.';
 COMMENT ON COLUMN kb.action_items_current.due IS 'Due date today (after any moves).';
 COMMENT ON COLUMN kb.action_items_current.status_changed_in IS 'Meeting where the status last changed, if it changed. Joins kb.meetings.meeting_id.';
+COMMENT ON COLUMN kb.action_items_current.initial_due IS 'Due date when the task was first assigned. Differs from due if a later meeting moved it.';
 
 COMMENT ON VIEW kb.risks_current IS 'Every risk raised in the meetings, with severity, mitigation and status today. One row per risk.';
 COMMENT ON COLUMN kb.risks_current.risk_id IS 'Risk id, e.g. D3-R1.';
@@ -112,7 +114,7 @@ COMMENT ON COLUMN kb.risk_changes.meeting_id IS 'Meeting where the change was sa
 COMMENT ON COLUMN kb.risk_changes.classification IS 'Clearance level of the change. Joins kb.levels.level.';
 COMMENT ON COLUMN kb.risk_changes.provenance IS 'llm_extracted, or reviewer when a person approved it.';
 
-COMMENT ON VIEW kb.fact_relations IS 'Links between facts across meetings: a later fact revises (replaces), adopts (turns a proposal into a decision), confirms, closes or follows up an earlier one. from_id is the later fact, to_id the earlier one.';
+COMMENT ON VIEW kb.fact_relations IS 'Links between facts across meetings: a later fact revises (replaces), adopts (turns a proposal into a decision), confirms, closes or follows up an earlier one. from_id is the later fact, to_id the earlier one. This is how a decision evolved: join from_id and to_id to decisions_current.decision_id to show the earlier and later wording side by side.';
 COMMENT ON COLUMN kb.fact_relations.link_id IS 'Link id.';
 COMMENT ON COLUMN kb.fact_relations.from_kind IS 'Kind of the later fact: decision, action_item or risk.';
 COMMENT ON COLUMN kb.fact_relations.from_id IS 'The later fact (a decision_id, action_id or risk_id, per from_kind).';

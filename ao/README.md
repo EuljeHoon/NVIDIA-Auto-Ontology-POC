@@ -19,6 +19,8 @@ Catalog hints (`wrapper/catalog_hints.py`, backend and ingestion, `LEADERSHIP_CA
 - Keeps declared joins in upstream's "no shared values" pruning. `ao_catalog` sees only director rows, so the history views look empty to it; the joins are still real for people who can see the rows. Inferred joins are still pruned.
 - Upstream keeps existing descriptions on re-catalog, so after editing the comments run `task ao:rebuild`.
 
+Custom prompt: `custom_prompt.md` holds query rules (filter projects on `meetings.project`, order by `held_on`, how to build a timeline). `task ao:prompt` stores it in Auto-Ontology's own Custom Prompts setting, which chat adds to its system prompt. It guides the model; it does not guarantee a query shape.
+
 Workarounds, each kept small:
 - `pad_embeddings.py` pads embeddings from 1536 to the 2048 dimensions Auto-Ontology hardcodes. Zeros don't change cosine similarity.
 - `Dockerfile.corp-ca` is the upstream Dockerfile plus the Zscaler root CA. Without it, image builds fail TLS.

@@ -45,11 +45,11 @@ def denied(name, sql, user):
 FIXTURE = """
 INSERT INTO kb.runs (run_id, kind, generator) VALUES ('fx', 'fixture', 'poc/test_db.py');
 INSERT INTO kb.meetings VALUES
- ('M2','ATO Steering Committee go/no-go','2026-03-12','ATO Steering','director'),
- ('M3','ATO Executive Session','2026-03-12','ATO Executive','ceo'),
- ('M4','VP Aftermarket & Service staff','2026-03-19','VP staff','vp'),
- ('M5','GDS working session','2026-03-24','GDS','senior_director'),
- ('M6','ATO Steering Committee follow-up','2026-04-09','ATO Steering','director');
+ ('M2','ATO Steering Committee go/no-go','2026-03-12','Service.AI','director'),
+ ('M3','ATO Executive Session','2026-03-12','Service.AI','ceo'),
+ ('M4','VP Aftermarket & Service staff','2026-03-19','Service.AI','vp'),
+ ('M5','GDS working session','2026-03-24','Service.AI','senior_director'),
+ ('M6','ATO Steering Committee follow-up','2026-04-09','Service.AI','director');
 INSERT INTO kb.attendance (meeting_id, person_id, classification) VALUES
  ('M2','P4','director'),('M2','P9','director'),('M2','P10','director'),('M2','P7','director'),
  ('M3','P1','ceo'),('M3','P4','ceo'),('M3','P2','ceo'),
@@ -155,6 +155,12 @@ def run_tests():
     # Topics: own level, or a visible fact filed under it.
     expect("Grace topics", ids("SELECT topic_id FROM kb.topics", "u_p9"), ["T1", "T10"])
     expect("Luis topics (pricing via his own action item)", ids("SELECT topic_id FROM kb.topics", "u_p7"), ["T1", "T10", "T12"])
+
+    # First status / first due date stay visible next to the current ones.
+    expect("Grace DE3 initial vs current", rows("SELECT initial_status || '>' || status FROM kb.decisions_current WHERE decision_id='DE3'", "u_p9"),
+           ["decided>revised"])
+    expect("Grace A5 initial vs current due", rows("SELECT initial_due || '>' || due FROM kb.action_items_current WHERE action_id='A5'", "u_p9"),
+           ["2026-04-02>2026-04-23"])
 
     # Change history views (what chat sees): same rows as the base tables, no quotes.
     expect("Grace decision changes", rows("SELECT decision_id || '=' || new_status FROM kb.decision_changes ORDER BY 1", "u_p9"),
