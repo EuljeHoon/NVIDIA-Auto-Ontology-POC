@@ -114,11 +114,11 @@ COMMENT ON COLUMN kb.risk_changes.meeting_id IS 'Meeting where the change was sa
 COMMENT ON COLUMN kb.risk_changes.classification IS 'Clearance level of the change. Joins kb.levels.level.';
 COMMENT ON COLUMN kb.risk_changes.provenance IS 'llm_extracted, or reviewer when a person approved it.';
 
-COMMENT ON VIEW kb.fact_relations IS 'Links between facts across meetings: a later fact revises (replaces), adopts (turns a proposal into a decision), confirms, closes or follows up an earlier one. from_id is the later fact, to_id the earlier one. This is how a decision evolved: join from_id and to_id to decisions_current.decision_id to show the earlier and later wording side by side.';
+COMMENT ON VIEW kb.fact_relations IS 'Links between facts across meetings: a later fact revises (replaces), adopts (turns a proposal into a decision), confirms or follows up an earlier one. from_id is the later fact, to_id the earlier one. This is how a decision evolved: join from_id and to_id to decisions_current.decision_id to show the earlier and later wording side by side.';
 COMMENT ON COLUMN kb.fact_relations.link_id IS 'Link id.';
 COMMENT ON COLUMN kb.fact_relations.from_kind IS 'Kind of the later fact: decision, action_item or risk.';
 COMMENT ON COLUMN kb.fact_relations.from_id IS 'The later fact (a decision_id, action_id or risk_id, per from_kind).';
-COMMENT ON COLUMN kb.fact_relations.relation IS 'revises, adopts, confirms, closes or follows_up.';
+COMMENT ON COLUMN kb.fact_relations.relation IS 'revises, adopts, confirms or follows_up.';
 COMMENT ON COLUMN kb.fact_relations.to_kind IS 'Kind of the earlier fact: decision, action_item or risk.';
 COMMENT ON COLUMN kb.fact_relations.to_id IS 'The earlier fact (a decision_id, action_id or risk_id, per to_kind).';
 COMMENT ON COLUMN kb.fact_relations.meeting_id IS 'Meeting where the link was said. Joins kb.meetings.meeting_id.';

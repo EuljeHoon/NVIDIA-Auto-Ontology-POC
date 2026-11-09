@@ -23,16 +23,14 @@ import re
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import boto3
 from botocore.config import Config
 
-ROOT = Path(__file__).resolve().parent.parent
+from common import RANK, ROOT, TURN, load_doc, strictest
+
 MODEL_ID = "us.anthropic.claude-sonnet-5-5"
 PROFILE, REGION = "gdsdev", "us-east-1"
-RANK = {"director": 0, "senior_director": 1, "vp": 2, "ceo": 3}
-TS = re.compile(r"^\[(\d\d:\d\d:\d\d)\] ", re.M)
 
 SYSTEM = """You extract the record of a leadership meeting from its transcript.
 
@@ -108,14 +106,6 @@ def load_people():
     sql = (ROOT / "db" / "03_people.sql").read_text(encoding="utf-8")
     return {m[2]: {"id": m[1], "title": m[3], "level": m[4]}
             for m in re.finditer(r"\('(P\d+)',\s*'([^']+)',\s*'([^']+)',\s*'(\w+)'", sql)}
-
-
-def load_doc(path):
-    text = path.read_text(encoding="utf-8")
-    m = re.match(r"---\n(.*?)\n---\n\n", text, re.S)
-    meta = dict(line.split(": ", 1) for line in m[1].splitlines())
-    meta["attendees"] = [a.strip() for a in meta["attendees"].split(";")]
-    return meta, text[m.end():]
 
 
 # ---------- state from earlier docs in the run ----------
@@ -218,6 +208,13 @@ def ask(model, system, user_text, schema, label, check):
 
 # ---------- gate ----------
 
+def iso_date(s):
+    try:
+        return bool(dt.date.fromisoformat(s))
+    except (TypeError, ValueError):
+        return False
+
+
 def make_gate(body, people, known_ids, new_refs_ok, segments_ok=True):
     def locate(q):
         q = (q or "").strip()
@@ -239,7 +236,7 @@ def make_gate(body, people, known_ids, new_refs_ok, segments_ok=True):
                     err = f"{kind} {it.get('ref')}: quote not found verbatim: {it.get('quote', '')[:80]!r}"
                 elif kind == "action_items":
                     err = person(it.get("owner"), True)
-                    if not err and not re.fullmatch(r"2\d{3}-\d\d-\d\d", it.get("due", "")):
+                    if not err and not iso_date(it.get("due")):
                         err = f"due {it.get('due')!r} is not YYYY-MM-DD"
                 elif kind == "risks":
                     err = person(it.get("raised_by"), False)
@@ -259,7 +256,7 @@ def make_gate(body, people, known_ids, new_refs_ok, segments_ok=True):
                 err = f"unknown target {it.get('target')!r}"
             elif it["change"] == "status" and it["new_value"] not in STATUS_VALUES[tgt]:
                 err = f"status {it['new_value']!r} not valid for a {tgt}"
-            elif it["change"] == "due" and (tgt != "action_item" or not re.fullmatch(r"2\d{3}-\d\d-\d\d", it["new_value"])):
+            elif it["change"] == "due" and (tgt != "action_item" or not iso_date(it["new_value"])):
                 err = "due change needs an action item and YYYY-MM-DD"
             if err:
                 errors.append((it, f"change on {it.get('target')}: {err}"))
@@ -276,7 +273,7 @@ def make_gate(body, people, known_ids, new_refs_ok, segments_ok=True):
             else:
                 out["links"].append({**it, "quote_start": span[0], "quote_end": span[1]})
         if segments_ok:
-            starts = set(TS.findall(body))
+            starts = {m[1] for m in TURN.finditer(body)}
             out["segments"] = [s for s in data.get("segments", []) if s.get("start") in starts]
         return out, errors
     return check
@@ -315,7 +312,7 @@ def extract_doc(model, run_dir, path, people):
     lvl_of = {**{f["id"]: f["level"] for f in facts.values()}, **{f["id"]: level for f in new_facts}}
 
     def stamp_changes(items, floor):
-        return [{**c, "doc": doc, "level": max([floor, lvl_of[c["target"]]], key=RANK.get), "pass": floor}
+        return [{**c, "doc": doc, "level": strictest(floor, lvl_of[c["target"]]), "pass": floor}
                 for c in items]
 
     def stamp_links(items, floor):
@@ -323,7 +320,7 @@ def extract_doc(model, run_dir, path, people):
         for l in items:
             frm = ref_to_id.get(l["from"], l["from"])
             res.append({**l, "from": frm, "from_kind": all_kinds[frm], "to_kind": all_kinds[l["to"]], "doc": doc,
-                        "level": max([floor, lvl_of[frm], lvl_of[l["to"]]], key=RANK.get), "pass": floor})
+                        "level": strictest(floor, lvl_of[frm], lvl_of[l["to"]]), "pass": floor})
         return res
 
     changes, links = stamp_changes(base["changes"], level), stamp_links(base["links"], level)

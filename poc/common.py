@@ -10,6 +10,10 @@ RANK = {"director": 0, "senior_director": 1, "vp": 2, "ceo": 3}
 TURN = re.compile(r"^\[(\d\d:\d\d:\d\d)\] ([^:\]]+): ", re.M)
 
 
+def strictest(*levels):
+    return max(levels, key=RANK.get)
+
+
 def who_sees(level, meeting_level):
     """Plain words for the access rule. Attendance only helps up to the meeting's own level."""
     base = {"director": "everyone in the leadership group (director level and up)",
