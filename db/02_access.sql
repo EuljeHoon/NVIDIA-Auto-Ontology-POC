@@ -202,11 +202,10 @@ GRANT SELECT ON ALL TABLES IN SCHEMA kb TO kb_reader;
 GRANT SELECT ON review.cards, review.runs TO kb_reviewer;
 GRANT UPDATE (state, reviewer, note, decided_at) ON review.cards TO kb_reviewer;
 
--- Ingest: insert only (never-erase), plus filling search fields and topic aliases.
+-- Ingest: insert only (never-erase), plus filling search fields.
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA kb TO ingest_writer;
 REVOKE INSERT ON kb.levels FROM ingest_writer;
 GRANT UPDATE (embedding, segment_title) ON kb.chunks TO ingest_writer;
-GRANT UPDATE (aliases) ON kb.topics TO ingest_writer;
 GRANT SELECT, INSERT ON review.runs, review.cards TO ingest_writer;
 GRANT UPDATE (state) ON review.runs TO ingest_writer;
 GRANT UPDATE (applied_at) ON review.cards TO ingest_writer;
@@ -232,8 +231,5 @@ GRANT SELECT ON kb.decision_changes, kb.action_item_changes, kb.risk_changes, kb
 -- Principals: the "library card" table.
 INSERT INTO kb_private.principals (login_role, person_id, level) VALUES
     ('ao_catalog', NULL, 'director'),
-    ('svc_director', NULL, 'director'),
-    ('svc_senior_director', NULL, 'senior_director'),
-    ('svc_vp', NULL, 'vp'),
-    ('svc_ceo', NULL, 'ceo')
+    ('svc_director', NULL, 'director')
 ON CONFLICT (login_role) DO NOTHING;

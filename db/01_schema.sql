@@ -183,13 +183,12 @@ CREATE INDEX IF NOT EXISTS fact_events_fact_idx ON kb.fact_events (fact_kind, fa
 
 -- Cross-meeting edges between facts: the graph that tables alone do not record.
 --   relation: revises (new decision replaces old), adopts (decision adopts a proposal),
---             confirms (restates an earlier decision), closes (meeting closes an action item),
---             follows_up (action continues earlier work)
+--             confirms (restates an earlier decision), follows_up (action continues earlier work)
 CREATE TABLE IF NOT EXISTS kb.fact_links (
     link_id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     from_kind      text NOT NULL CHECK (from_kind IN ('decision', 'action_item', 'risk')),
     from_id        text NOT NULL,
-    relation       text NOT NULL CHECK (relation IN ('revises', 'adopts', 'confirms', 'closes', 'follows_up')),
+    relation       text NOT NULL CHECK (relation IN ('revises', 'adopts', 'confirms', 'follows_up')),
     to_kind        text NOT NULL CHECK (to_kind IN ('decision', 'action_item', 'risk')),
     to_id          text NOT NULL,
     meeting_id     text NOT NULL REFERENCES kb.meetings,
@@ -210,7 +209,7 @@ CREATE TABLE IF NOT EXISTS review.runs (
     doc_id      text NOT NULL,
     started_at  timestamptz NOT NULL DEFAULT now(),
     model_id    text NOT NULL,
-    state       text NOT NULL DEFAULT 'awaiting_review' CHECK (state IN ('awaiting_review', 'applied', 'failed'))
+    state       text NOT NULL DEFAULT 'awaiting_review' CHECK (state IN ('awaiting_review', 'applied'))
 );
 
 CREATE TABLE IF NOT EXISTS review.cards (

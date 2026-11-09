@@ -19,13 +19,9 @@ import sys
 
 from psycopg.types.json import Jsonb
 
-from common import RANK, ROOT, TURN, connect, doc_path, load_doc, nice_date, speaker_at
+from common import ROOT, TURN, connect, doc_path, load_doc, nice_date, speaker_at, strictest
 
 BASELINE_REVIEWER = "baseline-setup"
-
-
-def strictest(*levels):
-    return max(levels, key=RANK.get)
 
 
 def make_chunks(doc, body, segments):

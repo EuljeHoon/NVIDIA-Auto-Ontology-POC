@@ -131,7 +131,7 @@ Ingestion makes no model calls. It loads one saved document into Postgres as the
 
 | File | Creates |
 |---|---|
-| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), `svc_<level>` service logins, `ingest_writer`, `ao_catalog`, and the owner role that owns every table. Passwords come from `.env`, generated on first run. |
+| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), `svc_director` (a director-level login with no attendance, for the access tests), `ingest_writer`, `ao_catalog`, and the owner role that owns every table. Passwords come from `.env`, generated on first run. |
 | `01_schema.sql` | Tables: `levels`, `people`, `meetings`, `attendance`, `documents`, `chunks`, `topics`, `runs`, `decisions`, `action_items`, `risks`, `fact_events`, `fact_links`, plus `review.runs` and `review.cards`. Every fact row has a quote, a level, a run id and a provenance. |
 | `02_access.sql` | The access rule as one function: a row is visible if its level is at or below yours, or you attended its meeting (up to that meeting's level). Row-level security on every table, the `*_current` views, the change history views (`decision_changes`, `action_item_changes`, `risk_changes`, `fact_relations`, without quotes), and grants: no login can delete; `ao_catalog` gets only structural columns. |
 | `03_people.sql` | The nine people and their levels, standing in for an HR directory. Karen is the only CEO. |

@@ -16,6 +16,7 @@ from common import connect, nice_date, who_sees
 from ingest import apply_card, close_run_if_done
 
 HOST, PORT = "127.0.0.1", 8765
+ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}  # a DNS-rebinding page arrives with its own Host
 REVIEWERS = {"u_p1": "Karen Holt", "u_p4": "Elena Park", "u_p7": "Luis Moreno"}
 BUTTONS = {"approved": ("Approve this change", "go"), "kept_separate": ("Keep both as separate decisions", "mid"),
            "rejected": ("Reject — this isn't right", "stop")}
@@ -99,6 +100,8 @@ class App(BaseHTTPRequestHandler):
         self.send("", 303, [("Location", to)] + ([("Set-Cookie", cookie)] if cookie else []))
 
     def do_GET(self):
+        if self.headers.get("Host") not in ALLOWED_HOSTS:
+            return self.send("Unknown host", 421)
         url, who = urlparse(self.path), self.who()
         if url.path == "/signin":
             w = parse_qs(url.query).get("who", [""])[0]
@@ -141,6 +144,8 @@ class App(BaseHTTPRequestHandler):
             return self.send(page("Waiting for you", msg + body, who))
 
     def do_POST(self):
+        if self.headers.get("Host") not in ALLOWED_HOSTS:
+            return self.send("Unknown host", 421)
         who = self.who()
         if not who or self.path != "/decide":
             return self.redirect("/")
@@ -156,10 +161,15 @@ class App(BaseHTTPRequestHandler):
         if not ok:
             return self.redirect("/?msg=That+card+was+already+decided+or+is+not+yours+to+review.")
         with connect("ingest_writer") as conn:
+            cur = conn.cursor()
             if choice == "approved":
-                apply_card(conn.cursor(), rid, provenance="reviewer")
+                # Approval commits before this write, so also catch up on approvals whose write failed earlier.
+                cur.execute("SELECT review_id FROM review.cards WHERE state = 'approved' AND applied_at IS NULL "
+                            "ORDER BY review_id")
+                for (card,) in cur.fetchall():
+                    apply_card(cur, card, provenance="reviewer")
             else:
-                close_run_if_done(conn.cursor(), rid)
+                close_run_if_done(cur, rid)
         return self.redirect("/?msg=" + STATE_WORDS[choice].replace(" ", "+") + ".+The+record+is+updated.")
 
     def log_message(self, fmt, *args):
