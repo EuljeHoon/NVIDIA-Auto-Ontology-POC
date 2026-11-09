@@ -1,6 +1,9 @@
 # Auto-Ontology stack for this PoC, run with Finch. Adapted from upstream docker-compose.yml at the
 # pinned commit (see ao/README.md), with these changes:
-#   - every port binds to 127.0.0.1 only (FastAPI trusts a user-id header; ingestion has no auth)
+#   - every port binds to 127.0.0.1 only (ingestion has no auth)
+#   - the backend (:3001) is not published: it trusts the user-id header, so only the frontend may call it
+#   - the backend loads ao/wrapper (sitecustomize.py): chat SQL runs as the signed-in person's Postgres login
+#   - backend and ingestion read table/column descriptions and joins from Postgres (ao/wrapper/catalog_hints.py)
 #   - no pgAdmin
 #   - a LiteLLM proxy in front of Bedrock replaces NVIDIA NIM endpoints
 #   - joins leadership-net so it can read our facts database as the restricted login ao_catalog
@@ -44,15 +47,21 @@ services:
     command: ["ingestion_service"]
     ports: ["127.0.0.1:3002:3002"]
     env_file: [.env]
+    environment:                             # catalog hints only (descriptions, joins); no person logins here
+      LEADERSHIP_CATALOG_HINTS: "1"
+      PYTHONPATH: /opt/leadership-wrapper
+    volumes: ["./wrapper:/opt/leadership-wrapper:ro"]
 
   auto-ontology:
     image: auto-ontology:c449567
     container_name: ao-backend
     restart: unless-stopped
-    ports: ["127.0.0.1:3001:3001"]
-    env_file: [.env]
+    env_file: [.env, .backend-users.env]     # person logins: backend only, never the ingestion service
     environment:
       INGESTION_SERVICE_URL: http://ingestion-service:3002
+      LEADERSHIP_CATALOG_HINTS: "1"
+      PYTHONPATH: /opt/leadership-wrapper
+    volumes: ["./wrapper:/opt/leadership-wrapper:ro"]
 
   frontend-migrate:
     build:

@@ -45,14 +45,14 @@ def denied(name, sql, user):
 FIXTURE = """
 INSERT INTO kb.runs (run_id, kind, generator) VALUES ('fx', 'fixture', 'poc/test_db.py');
 INSERT INTO kb.meetings VALUES
- ('M2','ATO Steering Committee go/no-go','2026-03-12','ATO Steering','director'),
- ('M3','ATO Executive Session','2026-03-12','ATO Executive','ceo'),
- ('M4','VP Aftermarket & Service staff','2026-03-19','VP staff','vp'),
- ('M5','GDS working session','2026-03-24','GDS','senior_director'),
- ('M6','ATO Steering Committee follow-up','2026-04-09','ATO Steering','director');
+ ('M2','ATO Steering Committee go/no-go','2026-03-12','Service.AI','director'),
+ ('M3','ATO Executive Session','2026-03-12','Service.AI','ceo'),
+ ('M4','VP Aftermarket & Service staff','2026-03-19','Service.AI','vp'),
+ ('M5','GDS working session','2026-03-24','Service.AI','senior_director'),
+ ('M6','ATO Steering Committee follow-up','2026-04-09','Service.AI','director');
 INSERT INTO kb.attendance (meeting_id, person_id, classification) VALUES
  ('M2','P4','director'),('M2','P9','director'),('M2','P10','director'),('M2','P7','director'),
- ('M3','P1','ceo'),('M3','P4','ceo'),('M3','P2','ceo'),('M3','P3','ceo'),
+ ('M3','P1','ceo'),('M3','P4','ceo'),('M3','P2','ceo'),
  ('M4','P5','vp'),('M4','P6','vp'),('M4','P7','vp'),
  ('M5','P7','senior_director'),('M5','P8','senior_director'),('M5','P10','senior_director'),
  ('M6','P4','director'),('M6','P7','director'),('M6','P8','director'),('M6','P9','director'),('M6','P10','director');
@@ -79,9 +79,9 @@ INSERT INTO kb.decisions VALUES
  ('DE25','M6','T1','Pilot expands to 20 dealers','decided',NULL,'D6',0,5,'quote','director','fx','fixture'),
  ('DE26','M6','T10','Harness is a launch gate','decided',NULL,'D6',0,5,'quote','director','fx','fixture');
 INSERT INTO kb.action_items VALUES
- ('A5','M2','T1','P3','Architecture and security review','2026-04-02','D2',0,5,'quote','director','fx','fixture'),
- ('A6','M2','T1','P3','Cost model','2026-03-26','D2',0,5,'quote','director','fx','fixture'),
- ('A16','M3','T13','P3','Negotiate AWS commitment','2026-03-27','D3',0,5,'quote','ceo','fx','fixture'),
+ ('A5','M2','T1','P5','Architecture and security review','2026-04-02','D2',0,5,'quote','director','fx','fixture'),
+ ('A6','M2','T1','P5','Cost model','2026-03-26','D2',0,5,'quote','director','fx','fixture'),
+ ('A16','M3','T13','P5','Negotiate AWS commitment','2026-03-27','D3',0,5,'quote','ceo','fx','fixture'),
  ('A22','M4','T12','P7','Usage telemetry for pricing tiers','2026-04-09','D4',0,5,'quote','vp','fx','fixture');
 INSERT INTO kb.fact_events (fact_kind, fact_id, change, new_value, meeting_id, doc_id, quote_start, quote_end, quote, classification, run_id, provenance) VALUES
  ('decision','DE3','status','revised','M6','D6',0,5,'quote','director','fx','fixture'),
@@ -110,7 +110,7 @@ def main():
     psql(f"DROP DATABASE IF EXISTS {DB};", db="postgres")
     psql(f"CREATE DATABASE {DB};", db="postgres")
     try:
-        psql("".join((ROOT / "db" / f).read_text() for f in ["01_schema.sql", "02_access.sql", "03_people.sql"]))
+        psql("".join((ROOT / "db" / f).read_text() for f in ["01_schema.sql", "02_access.sql", "03_people.sql", "04_catalog.sql"]))
         psql("GRANT CONNECT ON DATABASE leadership_test TO PUBLIC;")
         psql(FIXTURE, user="ingest_writer")
         run_tests()
@@ -141,11 +141,11 @@ def run_tests():
     expect("Karen current status (exec session scrapped DE25)", [r for r in rows(STATUS, "u_p1") if r.startswith("DE25")],
            ["DE25=scrapped"])
     expect("Luis sees DE19 revised", [r for r in rows(STATUS, "u_p7") if r.startswith("DE19")], ["DE19=revised"])
-    expect("Grace Priya's open actions", rows(
-        "SELECT action_id || ' ' || due FROM kb.action_items_current WHERE owner_id='P3' AND status='open' ORDER BY 1", "u_p9"),
+    expect("Grace David's open actions", rows(
+        "SELECT action_id || ' ' || due FROM kb.action_items_current WHERE owner_id='P5' AND status='open' ORDER BY 1", "u_p9"),
         ["A5 2026-04-23"])
-    expect("Karen Priya's open actions", ids(
-        "SELECT action_id FROM kb.action_items_current WHERE owner_id='P3' AND status='open'", "u_p1"), ["A16", "A5"])
+    expect("Karen David's open actions", ids(
+        "SELECT action_id FROM kb.action_items_current WHERE owner_id='P5' AND status='open'", "u_p1"), ["A16", "A5"])
 
     # Links: visible only when every fact they touch is visible.
     expect("Grace links", rows(LINKS, "u_p9"), ["DE25>DE3"])
@@ -155,6 +155,26 @@ def run_tests():
     # Topics: own level, or a visible fact filed under it.
     expect("Grace topics", ids("SELECT topic_id FROM kb.topics", "u_p9"), ["T1", "T10"])
     expect("Luis topics (pricing via his own action item)", ids("SELECT topic_id FROM kb.topics", "u_p7"), ["T1", "T10", "T12"])
+
+    # First status / first due date stay visible next to the current ones.
+    expect("Grace DE3 initial vs current", rows("SELECT initial_status || '>' || status FROM kb.decisions_current WHERE decision_id='DE3'", "u_p9"),
+           ["decided>revised"])
+    expect("Grace A5 initial vs current due", rows("SELECT initial_due || '>' || due FROM kb.action_items_current WHERE action_id='A5'", "u_p9"),
+           ["2026-04-02>2026-04-23"])
+
+    # Change history views (what chat sees): same rows as the base tables, no quotes.
+    expect("Grace decision changes", rows("SELECT decision_id || '=' || new_status FROM kb.decision_changes ORDER BY 1", "u_p9"),
+           ["DE11=scrapped", "DE3=revised"])
+    expect("Luis decision changes", rows("SELECT decision_id || '=' || new_status FROM kb.decision_changes ORDER BY 1", "u_p7"),
+           ["DE11=scrapped", "DE19=revised", "DE3=revised"])
+    expect("Karen sees the exec-session change", len(rows("SELECT event_id FROM kb.decision_changes", "u_p1")), 4)
+    expect("Grace action item changes", rows("SELECT action_id || ' ' || change || '=' || new_value FROM kb.action_item_changes ORDER BY 1", "u_p9"),
+           ["A5 due=2026-04-23", "A6 status=done"])
+    expect("Grace relations", rows("SELECT from_id || ' ' || relation || ' ' || to_id FROM kb.fact_relations", "u_p9"), ["DE25 revises DE3"])
+    expect("ao_catalog relations (director only)", rows("SELECT from_id || '>' || to_id FROM kb.fact_relations", "ao_catalog"), ["DE25>DE3"])
+    expect("history views have no quote columns", rows(
+        "SELECT count(*) FROM information_schema.columns WHERE table_schema='kb' AND column_name LIKE 'quote%' "
+        "AND table_name IN ('decision_changes','action_item_changes','risk_changes','fact_relations')", "postgres"), ["0"])
 
     # Auto-Ontology's login: director rows, structural columns only.
     expect("ao_catalog decisions", ids("SELECT decision_id FROM kb.decisions_current", "ao_catalog"),

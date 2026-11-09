@@ -1,12 +1,12 @@
 -- Reference data that comes from the HR directory, not from transcripts: people and their logins.
+-- One CEO (Karen). Ids are stable; P3 is unused.
 -- Run as postgres after 02_access.sql. Idempotent.
 
 SET client_min_messages = warning;
 
 INSERT INTO kb.people (person_id, name, title, level, aliases) VALUES
     ('P1',  'Karen Holt',    'Chief Executive Officer',               'ceo',             '{karen,"karen holt",ceo}'),
-    ('P2',  'Marcus Webb',   'Chief Financial Officer',               'ceo',             '{marcus,"marcus webb",cfo}'),
-    ('P3',  'Priya Nair',    'Chief Information Officer',             'ceo',             '{priya,"priya nair",cio}'),
+    ('P2',  'Marcus Webb',   'Chief Financial Officer',               'vp',              '{marcus,"marcus webb",cfo}'),
     ('P4',  'Elena Park',    'VP, AI Transformation Office',          'vp',              '{elena,"elena park","vp ato"}'),
     ('P5',  'David Okafor',  'VP Aftermarket & Service',              'vp',              '{david,"david okafor","vp aftermarket"}'),
     ('P6',  'Hannah Brandt', 'VP Dealer Network',                     'vp',              '{hannah,"hannah brandt","vp dealer network"}'),

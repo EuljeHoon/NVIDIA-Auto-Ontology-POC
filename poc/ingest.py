@@ -109,7 +109,7 @@ def build_cards(out, F):
 def ingest_doc(conn, run_id, out, people, baseline):
     doc, m = out["doc_id"], out["meeting"]
     level = m["level"]
-    _, body = load_doc(doc_path(doc))
+    meta, body = load_doc(doc_path(doc))
     cur = conn.cursor()
     cur.execute("SELECT 1 FROM kb.documents WHERE doc_id = %s", (doc,))
     if cur.fetchone():
@@ -122,7 +122,7 @@ def ingest_doc(conn, run_id, out, people, baseline):
 
     # 1. meeting, attendance, transcript, chunks
     cur.execute("INSERT INTO kb.meetings VALUES (%s, %s, %s, %s, %s)",
-                (m["meeting_id"], m["title"], m["date"], m["title"].split(" — ")[0], level))
+                (m["meeting_id"], m["title"], m["date"], m.get("project") or meta["project"], level))
     for i, name in enumerate(m["attendees"]):
         cur.execute("INSERT INTO kb.attendance VALUES (%s, %s, %s, %s)",
                     (m["meeting_id"], people[name], "chair" if i == 0 else "attendee", level))

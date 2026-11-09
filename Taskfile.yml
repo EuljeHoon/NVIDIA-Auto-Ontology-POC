@@ -1,0 +1,192 @@
+# Short commands for the PoC. Needs go-task (https://taskfile.dev). List them: task --list
+# Variables go after the task name, e.g.  task load DOCS=D2   task ask AS=P1   task extract DOCS=D3 RUN=demo2
+version: '3'
+silent: true
+
+vars:
+  RUN: '{{.RUN | default "demo"}}'          # extraction run folder: extraction/runs/RUN
+  # One per level: Ana (director), Luis (senior director), David (VP), Karen (CEO). Elena is VP too, but she
+  # attended the CEO meeting D3, so she sees what Karen sees. Override: task compare PEOPLE="P8 P4"
+  PEOPLE: '{{.PEOPLE | default "P8 P7 P5 P1"}}'
+  PSQL: finch exec leadership-pg psql -X -At -U postgres -d leadership
+
+env:
+  AO_SRC: '{{.ROOT_DIR}}/ao/auto-ontology'  # ao/compose.yaml needs it, even to stop
+
+tasks:
+  # --- Containers ------------------------------------------------------------------------------
+  up:
+    desc: Start everything (facts Postgres, then Auto-Ontology). Data is kept.
+    cmds:
+      - ./poc/db_setup.sh
+      - ./ao/up.sh
+
+  down:
+    desc: Stop all containers. Data and accounts are kept; `task up` brings them back.
+    cmds:
+      - finch compose -f ao/compose.yaml --env-file ao/.env stop
+      - finch compose -f db/compose.yaml --env-file .env stop
+
+  creds:
+    desc: Refresh the AWS SSO credentials (about every 8 hours) and restart LiteLLM
+    cmd: ./ao/up.sh --creds
+
+  status:
+    desc: Which containers run, and which documents are in the facts database
+    cmds:
+      - finch ps -a | grep -E "NAMES|leadership-pg|ao-" || true
+      - |
+        echo; echo "Documents loaded (doc, level, facts):"
+        {{.PSQL}} -F ' ' -c "SELECT d.doc_id, d.classification,
+            (SELECT count(*) FROM kb.decisions x WHERE x.doc_id = d.doc_id)
+          + (SELECT count(*) FROM kb.action_items x WHERE x.doc_id = d.doc_id)
+          + (SELECT count(*) FROM kb.risks x WHERE x.doc_id = d.doc_id)
+          FROM kb.documents d ORDER BY d.held_on" | sed 's/^/  /'
+        echo "Review cards pending: $({{.PSQL}} -c "SELECT count(*) FROM review.cards WHERE state = 'pending'")"
+
+  reset:
+    desc: Wipe the facts database back to only the people (extraction files are kept)
+    prompt: This deletes every ingested meeting, fact and review card. Continue?
+    cmds:
+      - ./poc/db_setup.sh --recreate
+      - task: ao:refresh
+
+  test:
+    desc: Run the access-control tests on a throwaway database
+    cmd: uv run python poc/test_db.py
+
+  # --- Pipeline --------------------------------------------------------------------------------
+  extract:
+    desc: Extract facts with Sonnet on Bedrock. DOCS=D2 or D2,D3. Skips docs already extracted unless FORCE=1
+    requires: {vars: [DOCS]}
+    cmd: |
+      for d in $(echo "{{.DOCS}}" | tr ',' '\n' | sort -k1.2 -n); do
+        echo "$d" | grep -qxE 'D[0-9]+' || { echo "bad doc id: $d"; exit 1; }
+        if [ -f "extraction/runs/{{.RUN}}/$d.json" ] && [ "{{.FORCE}}" != 1 ]; then
+          echo "$d: already extracted in run {{.RUN}} (FORCE=1 to redo)"; continue
+        fi
+        uv run python poc/extract.py --run {{.RUN}} --docs "$d"
+      done
+
+  ingest:
+    desc: Load extracted docs into Postgres (no model calls). DOCS=D2. BASELINE=1 auto-approves review cards
+    requires: {vars: [DOCS]}
+    cmd: |
+      for d in $(echo "{{.DOCS}}" | tr ',' '\n' | sort -k1.2 -n); do
+        echo "$d" | grep -qxE 'D[0-9]+' || { echo "bad doc id: $d"; exit 1; }
+        if [ -n "$({{.PSQL}} -c "SELECT 1 FROM kb.documents WHERE doc_id = '$d'")" ]; then
+          echo "$d: already in the database (task reset to start over)"; continue
+        fi
+        uv run python poc/ingest.py --run {{.RUN}} --docs "$d" {{if eq .BASELINE "1"}}--baseline{{end}}
+      done
+
+  load:
+    desc: extract + ingest, one doc at a time. DOCS=D2 or D2,D3,D4. BASELINE=1 auto-approves cards
+    requires: {vars: [DOCS]}
+    cmds:
+      - task: extract
+        vars: {DOCS: '{{.DOCS}}', RUN: '{{.RUN}}', FORCE: '{{.FORCE}}'}
+      - task: ingest
+        vars: {DOCS: '{{.DOCS}}', RUN: '{{.RUN}}', BASELINE: '{{.BASELINE}}'}
+
+  review:
+    desc: Open the review page on http://127.0.0.1:8765 (sign in as Luis, Elena or Karen)
+    cmd: uv run python poc/review_app.py
+
+  # --- Asking ----------------------------------------------------------------------------------
+  ask:
+    desc: Answer the demo questions as one person. AS=P8 Ana, P7 Luis, P5 David, P4 Elena, P1 Karen
+    vars: {AS: '{{.AS | default "P8"}}'}
+    cmd: uv run python poc/demo_questions.py --as {{.AS}}
+
+  compare:
+    desc: Answer the demo questions as Ana, Luis, David and Karen (one per level), one after another
+    cmd: |
+      for p in {{.PEOPLE}}; do
+        echo "================================================================ $p"
+        uv run python poc/demo_questions.py --as "$p"
+      done
+
+  snapshot:
+    desc: Save every level's answers to demo-out/NAME/ (NAME=before), for task diff
+    requires: {vars: [NAME]}
+    cmd: |
+      mkdir -p "demo-out/{{.NAME}}"
+      for p in {{.PEOPLE}}; do uv run python poc/demo_questions.py --as "$p" > "demo-out/{{.NAME}}/$p.txt"; done
+      echo "saved demo-out/{{.NAME}}/ ({{.PEOPLE}})"
+
+  diff:
+    desc: Show what each level's answers gained or lost between two snapshots (default before -> after)
+    vars: {A: '{{.A | default "before"}}', B: '{{.B | default "after"}}'}
+    cmd: |
+      for p in {{.PEOPLE}}; do
+        echo "================================================================ $p"
+        diff -u "demo-out/{{.A}}/$p.txt" "demo-out/{{.B}}/$p.txt" | tail -n +3 || true
+      done
+
+  # --- Auto-Ontology ---------------------------------------------------------------------------
+  ao:refresh:
+    desc: Re-catalog the facts database as ao_catalog and recompile the semantic layer
+    cmds:
+      # Same function the ingestion service runs at startup and daily, called directly so it finishes before we compile.
+      - >-
+        finch exec ao-ingestion python -c "from auto_ontology.connectors.registry import get_connectors;
+        from auto_ontology.ingestion_service.ingest import run_ingest;
+        [run_ingest(c) for c in get_connectors()]; print('catalog refreshed')" 2>&1
+        | grep -E "catalog refreshed|Data ingestion finished|Error"
+      - finch exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
+
+  ao:rebuild:
+    desc: Rebuild Auto-Ontology's ontology from scratch (after editing db/04_catalog.sql or a failed compile). About 1 minute
+    cmds:
+      # Upstream keeps existing descriptions on re-catalog (they count as curated), so changed comments need a reset.
+      - >-
+        finch exec ao-ingestion python -c "from auto_ontology.dal.reset import delete_all_data;
+        from auto_ontology.connectors.registry import get_connectors;
+        from auto_ontology.ingestion_service.ingest import run_ingest;
+        delete_all_data('leadership'); [run_ingest(c) for c in get_connectors()]; print('catalog rebuilt')" 2>&1
+        | grep -E "catalog rebuilt|Error"
+      - finch exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
+      - task: ao:prompt
+
+  ao:prompt:
+    desc: Load ao/custom_prompt.md as Auto-Ontology's custom chat prompt (Settings > Custom Prompts)
+    cmd: >-
+      finch exec -i ao-backend python -c "import sys, psycopg;
+      from auto_ontology.infra.postgres import get_postgres_connection_string as cs;
+      text = sys.stdin.read();
+      c = psycopg.connect(cs()); c.execute('INSERT INTO frontend.prompts (id, content) VALUES (%s, %s)
+      ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content', ('4c0a5e1e-0000-4000-8000-00000000c0de', text));
+      c.commit(); print('custom prompt loaded,', len(text.splitlines()), 'lines')" < ao/custom_prompt.md 2>&1 | grep -v "wrapper: patched"
+
+  ao:users:
+    desc: Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana); passwords go to ao/.users.env
+    cmd: ./ao/add_users.sh {{.CLI_ARGS}}
+
+  ao:logins:
+    desc: Show which Postgres login each recent chat question ran as
+    cmd: finch logs ao-backend 2>&1 | grep -E "runs as Postgres login|No database login is mapped" | grep -v raise | tail -20
+
+  # --- Demos -----------------------------------------------------------------------------------
+  demo:upto4:
+    desc: "Demo 1: wipe, load D1-D4 (cards auto-approved), then compare the four levels"
+    cmds:
+      - task: reset
+      - task: load
+        vars: {DOCS: 'D1,D2,D3,D4', BASELINE: '1', RUN: '{{.RUN}}'}
+      - task: ao:refresh
+      - task: compare
+
+  demo:d5:
+    desc: "Demo 2 (after demo:upto4): snapshot answers, extract + ingest D5 live; then task review, task snapshot NAME=after, task diff"
+    cmds:
+      - task: snapshot
+        vars: {NAME: before}
+      - task: load
+        vars: {DOCS: D5, RUN: '{{.RUN}}'}
+      - task: ao:refresh
+      - |
+        echo
+        echo "D5 is in. Its new facts are visible now; its changes to earlier facts wait as review cards."
+        echo "Next: task review   (approve as Luis, Elena or Karen)"
+        echo "Then: task snapshot NAME=after && task diff"
