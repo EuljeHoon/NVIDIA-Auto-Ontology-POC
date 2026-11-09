@@ -167,6 +167,25 @@ LEFT JOIN LATERAL (
     ORDER BY m.held_on DESC, fe.event_id DESC LIMIT 1
 ) s ON true;
 
+-- Change history, one view per kind of fact, so each has a plain foreign key to its fact.
+-- No quote columns: Auto-Ontology catalogs these, and quotes stay on the base tables (evidence).
+-- security_invoker: the fact_events / fact_links policies apply to the caller.
+CREATE OR REPLACE VIEW kb.decision_changes WITH (security_invoker = true) AS
+SELECT event_id, fact_id AS decision_id, new_value AS new_status, reason, meeting_id, classification, provenance
+FROM kb.fact_events WHERE fact_kind = 'decision';
+
+CREATE OR REPLACE VIEW kb.action_item_changes WITH (security_invoker = true) AS
+SELECT event_id, fact_id AS action_id, change, new_value, reason, meeting_id, classification, provenance
+FROM kb.fact_events WHERE fact_kind = 'action_item';
+
+CREATE OR REPLACE VIEW kb.risk_changes WITH (security_invoker = true) AS
+SELECT event_id, fact_id AS risk_id, new_value AS new_status, reason, meeting_id, classification, provenance
+FROM kb.fact_events WHERE fact_kind = 'risk';
+
+CREATE OR REPLACE VIEW kb.fact_relations WITH (security_invoker = true) AS
+SELECT link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, classification, provenance
+FROM kb.fact_links;
+
 RESET ROLE;
 
 -- Grants. No login gets DELETE anywhere; no login can read kb_private.
@@ -206,6 +225,7 @@ GRANT SELECT (event_id, fact_kind, fact_id, change, new_value, reason, meeting_i
 GRANT SELECT (link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id, classification, run_id, provenance)
     ON kb.fact_links TO ao_catalog;
 GRANT SELECT ON kb.decisions_current, kb.action_items_current, kb.risks_current TO ao_catalog;
+GRANT SELECT ON kb.decision_changes, kb.action_item_changes, kb.risk_changes, kb.fact_relations TO ao_catalog;
 
 -- Principals: the "library card" table.
 INSERT INTO kb_private.principals (login_role, person_id, level) VALUES

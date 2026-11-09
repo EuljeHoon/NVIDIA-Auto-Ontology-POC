@@ -136,6 +136,18 @@ tasks:
         | grep -E "catalog refreshed|Data ingestion finished|Error"
       - finch exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
 
+  ao:rebuild:
+    desc: Rebuild Auto-Ontology's ontology from scratch (after editing db/04_catalog.sql or a failed compile). About 1 minute
+    cmds:
+      # Upstream keeps existing descriptions on re-catalog (they count as curated), so changed comments need a reset.
+      - >-
+        finch exec ao-ingestion python -c "from auto_ontology.dal.reset import delete_all_data;
+        from auto_ontology.connectors.registry import get_connectors;
+        from auto_ontology.ingestion_service.ingest import run_ingest;
+        delete_all_data('leadership'); [run_ingest(c) for c in get_connectors()]; print('catalog rebuilt')" 2>&1
+        | grep -E "catalog rebuilt|Error"
+      - finch exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
+
   ao:users:
     desc: Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana); passwords go to ao/.users.env
     cmd: ./ao/add_users.sh {{.CLI_ARGS}}

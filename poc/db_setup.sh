@@ -29,7 +29,7 @@ fi
 {
   printf "\\\\set pw_ingest '%s'\n\\\\set pw_ao_catalog '%s'\n\\\\set pw_service '%s'\n\\\\set pw_people '%s'\n" \
     "$PG_INGEST_PASSWORD" "$PG_AO_CATALOG_PASSWORD" "$PG_SERVICE_PASSWORD" "$PG_PEOPLE_PASSWORD"
-  cat db/00_roles.sql db/01_schema.sql db/02_access.sql db/03_people.sql
+  cat db/00_roles.sql db/01_schema.sql db/02_access.sql db/03_people.sql db/04_catalog.sql
 } | finch exec -i leadership-pg psql -X -q -v ON_ERROR_STOP=1 -U postgres -d leadership
 
 echo "leadership-pg ready on 127.0.0.1:55432 (database leadership)"

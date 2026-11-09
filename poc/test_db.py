@@ -110,7 +110,7 @@ def main():
     psql(f"DROP DATABASE IF EXISTS {DB};", db="postgres")
     psql(f"CREATE DATABASE {DB};", db="postgres")
     try:
-        psql("".join((ROOT / "db" / f).read_text() for f in ["01_schema.sql", "02_access.sql", "03_people.sql"]))
+        psql("".join((ROOT / "db" / f).read_text() for f in ["01_schema.sql", "02_access.sql", "03_people.sql", "04_catalog.sql"]))
         psql("GRANT CONNECT ON DATABASE leadership_test TO PUBLIC;")
         psql(FIXTURE, user="ingest_writer")
         run_tests()
@@ -155,6 +155,20 @@ def run_tests():
     # Topics: own level, or a visible fact filed under it.
     expect("Grace topics", ids("SELECT topic_id FROM kb.topics", "u_p9"), ["T1", "T10"])
     expect("Luis topics (pricing via his own action item)", ids("SELECT topic_id FROM kb.topics", "u_p7"), ["T1", "T10", "T12"])
+
+    # Change history views (what chat sees): same rows as the base tables, no quotes.
+    expect("Grace decision changes", rows("SELECT decision_id || '=' || new_status FROM kb.decision_changes ORDER BY 1", "u_p9"),
+           ["DE11=scrapped", "DE3=revised"])
+    expect("Luis decision changes", rows("SELECT decision_id || '=' || new_status FROM kb.decision_changes ORDER BY 1", "u_p7"),
+           ["DE11=scrapped", "DE19=revised", "DE3=revised"])
+    expect("Karen sees the exec-session change", len(rows("SELECT event_id FROM kb.decision_changes", "u_p1")), 4)
+    expect("Grace action item changes", rows("SELECT action_id || ' ' || change || '=' || new_value FROM kb.action_item_changes ORDER BY 1", "u_p9"),
+           ["A5 due=2026-04-23", "A6 status=done"])
+    expect("Grace relations", rows("SELECT from_id || ' ' || relation || ' ' || to_id FROM kb.fact_relations", "u_p9"), ["DE25 revises DE3"])
+    expect("ao_catalog relations (director only)", rows("SELECT from_id || '>' || to_id FROM kb.fact_relations", "ao_catalog"), ["DE25>DE3"])
+    expect("history views have no quote columns", rows(
+        "SELECT count(*) FROM information_schema.columns WHERE table_schema='kb' AND column_name LIKE 'quote%' "
+        "AND table_name IN ('decision_changes','action_item_changes','risk_changes','fact_relations')", "postgres"), ["0"])
 
     # Auto-Ontology's login: director rows, structural columns only.
     expect("ao_catalog decisions", ids("SELECT decision_id FROM kb.decisions_current", "ao_catalog"),

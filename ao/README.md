@@ -13,6 +13,12 @@ Per-person chat (`wrapper/`, backend container only):
 - `up.sh` writes the mapping and the people password to `.backend-users.env` (gitignored), which only the backend gets. `./ao/add_users.sh` creates the sign-in accounts through Auto-Ontology's invitation API and saves their passwords to `.users.env`.
 - To turn it off, remove the `PYTHONPATH`, `volumes` and `.backend-users.env` lines from the backend in `compose.yaml`.
 
+Catalog hints (`wrapper/catalog_hints.py`, backend and ingestion, `LEADERSHIP_CATALOG_HINTS=1`):
+- Adds table and column descriptions from Postgres comments (`db/04_catalog.sql`) to what the connector returns.
+- Reads foreign keys from `pg_constraint` instead of `information_schema` (which shows `ao_catalog` none), plus joins declared in column comments ("Joins kb.table.column."), limited to relations the login can SELECT.
+- Keeps declared joins in upstream's "no shared values" pruning. `ao_catalog` sees only director rows, so the history views look empty to it; the joins are still real for people who can see the rows. Inferred joins are still pruned.
+- Upstream keeps existing descriptions on re-catalog, so after editing the comments run `task ao:rebuild`.
+
 Workarounds, each kept small:
 - `pad_embeddings.py` pads embeddings from 1536 to the 2048 dimensions Auto-Ontology hardcodes. Zeros don't change cosine similarity.
 - `Dockerfile.corp-ca` is the upstream Dockerfile plus the Zscaler root CA. Without it, image builds fail TLS.

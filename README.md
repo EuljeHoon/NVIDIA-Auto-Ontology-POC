@@ -127,16 +127,17 @@ Ingestion makes no model calls. It loads one saved document into Postgres as the
 
 ### 3. How the tables are created (`db/`, `poc/db_setup.sh`)
 
-`./poc/db_setup.sh` starts Postgres 17 with pgvector in Finch (port 55432 on localhost) and runs four SQL files in order:
+`./poc/db_setup.sh` starts Postgres 17 with pgvector in Finch (port 55432 on localhost) and runs five SQL files in order:
 
 | File | Creates |
 |---|---|
 | `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), `svc_<level>` service logins, `ingest_writer`, `ao_catalog`, and the owner role that owns every table. Passwords come from `.env`, generated on first run. |
 | `01_schema.sql` | Tables: `levels`, `people`, `meetings`, `attendance`, `documents`, `chunks`, `topics`, `runs`, `decisions`, `action_items`, `risks`, `fact_events`, `fact_links`, plus `review.runs` and `review.cards`. Every fact row has a quote, a level, a run id and a provenance. |
-| `02_access.sql` | The access rule as one function: a row is visible if its level is at or below yours, or you attended its meeting (up to that meeting's level). Row-level security on every table, the `*_current` views, and grants: no login can delete; `ao_catalog` gets only structural columns. |
+| `02_access.sql` | The access rule as one function: a row is visible if its level is at or below yours, or you attended its meeting (up to that meeting's level). Row-level security on every table, the `*_current` views, the change history views (`decision_changes`, `action_item_changes`, `risk_changes`, `fact_relations`, without quotes), and grants: no login can delete; `ao_catalog` gets only structural columns. |
 | `03_people.sql` | The nine people and their levels, standing in for an HR directory. Karen is the only CEO. |
+| `04_catalog.sql` | Descriptions of every table and column Auto-Ontology catalogs, as `COMMENT ON`. A comment ending in "Joins kb.table.column." declares a join, because views have no foreign keys. |
 
-`./poc/db_setup.sh --recreate` drops the database and rebuilds it empty, with only the people loaded. `uv run python poc/test_db.py` runs 35 access tests on a throwaway copy.
+`./poc/db_setup.sh --recreate` drops the database and rebuilds it empty, with only the people loaded. `uv run python poc/test_db.py` runs 42 access tests on a throwaway copy.
 
 ### 4. How Auto-Ontology connects (`ao/`)
 
@@ -144,8 +145,8 @@ Auto-Ontology builds a description of what our tables mean and how they join. It
 
 1. **Running it.** `./ao/up.sh` starts it in Finch from the git submodule `ao/auto-ontology` (upstream commit c4495670; its code is not edited, see step 5). That brings up its backend, catalog ingestion service, web UI, its own Postgres, and a LiteLLM proxy that sends its model calls to Bedrock (GPT-6.1 Terra, GPT-5.6 Terra, Cohere embed and rerank). Everything listens only on localhost.
 2. **The catalog connection.** It catalogs our database with the `ao_catalog` login. That login sees only director-level rows and only structural columns, never quotes, transcript text or chunks. Higher-level facts are invisible to it by design.
-3. **Catalog ingest** (at startup, daily, or on `finch restart ao-ingestion`): lists the tables and views it can see, profiles the columns, samples values, and embeds descriptions.
-4. **Compile** (`finch exec ao-backend python -m auto_ontology.semantic --database-name leadership`): the model names a business term for each table ("Current Decision", "Meeting", …), writes a description, maps columns, and infers joins from the foreign keys and the data.
+3. **Catalog ingest** (at startup, daily, or `task ao:refresh`): lists the 13 tables and views it can see (reference tables, the `*_current` views, the change history views), profiles the columns, samples values, and embeds them. A wrapper hook (`ao/wrapper/catalog_hints.py`) adds our descriptions from `db/04_catalog.sql` and the joins: real foreign keys from `pg_constraint` (upstream reads `information_schema`, which hides them from `ao_catalog`) plus the joins declared in view column comments.
+4. **Compile** (`task ao:refresh`, or `task ao:rebuild` from scratch): the model names a business term for each table ("Current Decision", "Decision Change", "Leadership Meeting", …), writes descriptions, maps columns, and turns the joins into the join paths chat uses. The hook keeps declared joins that look empty to `ao_catalog` (most changes are above director level).
 5. **Chat runs as the person asking.** Its chat writes SQL from the catalog, then runs it as the signed-in person's own Postgres login (Karen → `u_p1`, Ana → `u_p8`), so our row-level security decides every answer, the same rule `demo_questions.py` shows. A small startup wrapper in `ao/wrapper/` does this without editing Auto-Ontology's files. It reuses the hook Auto-Ontology has for running Databricks queries as the signed-in user, maps the account's email to a login, opens that login read-only, and refuses any account with no mapping (including the admin). The backend port 3001 is not published, so only the signed-in UI can reach it.
 6. **What you see in its UI** (http://localhost:3000): the terms, their columns and joins, and the chat. Sign in as a person with `ao/.users.env` (created by `./ao/add_users.sh`: Karen, Elena, Luis, Ana); the admin login in `ao/.env` can manage the ontology but not chat.
 
@@ -186,6 +187,7 @@ What breaks or needs work:
 | `task ask AS=P1` / `task compare` | Demo questions as one person, or as one person per level. |
 | `task snapshot NAME=before` / `task diff` | Save every level's answers, then show what changed between two saves. |
 | `task ao:refresh` | Re-catalog and recompile Auto-Ontology after ingesting. |
+| `task ao:rebuild` | Rebuild the ontology from scratch, after editing `db/04_catalog.sql` or a compile that ran while credentials were expired. |
 | `task reset` | Wipe the facts database back to the people (asks first). |
 
 ### Demo 1: answers differ by level (D1 to D4)
