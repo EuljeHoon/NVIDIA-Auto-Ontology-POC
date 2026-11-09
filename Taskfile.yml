@@ -150,7 +150,7 @@ tasks:
     cmds:
       - task: reset
       - task: load
-        vars: {DOCS: D1,D2,D3,D4, BASELINE: '1', RUN: '{{.RUN}}'}
+        vars: {DOCS: 'D1,D2,D3,D4', BASELINE: '1', RUN: '{{.RUN}}'}
       - task: ao:refresh
       - task: compare
 
