@@ -19,7 +19,7 @@ Service.AI is an assistant that answers Bobcat dealer technicians' repair questi
 |---|---|---|---|---|
 | D1 | Feb 10 | director | Luis (senior director), Ana, Tomás | The idea. Proposals only: build Service.AI, a 10-dealer pilot, build on Bedrock, voice input. |
 | D2 | Feb 24 | senior director | Elena (VP), Luis, David | The pitch: faster diagnosis, warranty savings, fewer support calls. Elena sponsors it. |
-| D3 | Mar 10 | CEO | Karen (CEO), Marcus (CFO), Elena | The money: a year-one budget cap, don't buy the vendor tool, an ROI check after launch. |
+| D3 | Mar 10 | CEO | Karen (CEO), Marcus (CFO, VP level; sees D3 because he attended), Elena | The money: a year-one budget cap, don't buy the vendor tool, an ROI check after launch. |
 | D4 | Mar 17 | VP | Elena, Luis | The approval comes back down: 10 dealers, June 1, Bedrock, a $1.2M working budget. |
 | D5 | Jun 16 | director | Luis, Ana, Tomás | Three months later: 20 dealers, launch moves to July 15, cost rises to $1.45M, voice input dropped. |
 
@@ -77,7 +77,8 @@ flowchart TB
     UI -- "approved" --> EV
     KB --> RLS --> ASK
     EV --> RLS
-    KB -- "login ao_catalog:<br/>director rows only,<br/>no quotes or transcripts" --> AO
+    KB -- "catalog: login ao_catalog<br/>director rows only,<br/>no quotes or transcripts" --> AO
+    RLS -- "chat: the signed-in<br/>person's own login" --> UIAO
 ```
 
 ## How it works
@@ -130,24 +131,25 @@ Ingestion makes no model calls. It loads one saved document into Postgres as the
 
 | File | Creates |
 |---|---|
-| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`), `svc_<level>` service logins, `ingest_writer`, `ao_catalog`, and the owner role that owns every table. Passwords come from `.env`, generated on first run. |
+| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), `svc_<level>` service logins, `ingest_writer`, `ao_catalog`, and the owner role that owns every table. Passwords come from `.env`, generated on first run. |
 | `01_schema.sql` | Tables: `levels`, `people`, `meetings`, `attendance`, `documents`, `chunks`, `topics`, `runs`, `decisions`, `action_items`, `risks`, `fact_events`, `fact_links`, plus `review.runs` and `review.cards`. Every fact row has a quote, a level, a run id and a provenance. |
 | `02_access.sql` | The access rule as one function: a row is visible if its level is at or below yours, or you attended its meeting (up to that meeting's level). Row-level security on every table, the `*_current` views, and grants: no login can delete; `ao_catalog` gets only structural columns. |
-| `03_people.sql` | The ten people and their levels, standing in for an HR directory. |
+| `03_people.sql` | The nine people and their levels, standing in for an HR directory. Karen is the only CEO. |
 
-`./poc/db_setup.sh --recreate` drops the database and rebuilds it empty, with only the people loaded. `uv run python poc/test_db.py` runs 36 access tests on a throwaway copy.
+`./poc/db_setup.sh --recreate` drops the database and rebuilds it empty, with only the people loaded. `uv run python poc/test_db.py` runs 35 access tests on a throwaway copy.
 
 ### 4. How Auto-Ontology connects (`ao/`)
 
 Auto-Ontology builds a description of what our tables mean and how they join. It never reads transcripts.
 
-1. **Running it.** `./ao/up.sh` starts it in Finch from the git submodule `ao/auto-ontology` (upstream commit c4495670, unmodified). That brings up its backend, catalog ingestion service, web UI, its own Postgres, and a LiteLLM proxy that sends its model calls to Bedrock (GPT-6.1 Terra, GPT-5.6 Terra, Cohere embed and rerank). Everything listens only on localhost.
-2. **The connection.** It reads our database with the `ao_catalog` login. That login sees only director-level rows and only structural columns, never quotes, transcript text or chunks. Higher-level facts are invisible to it by design.
+1. **Running it.** `./ao/up.sh` starts it in Finch from the git submodule `ao/auto-ontology` (upstream commit c4495670; its code is not edited, see step 5). That brings up its backend, catalog ingestion service, web UI, its own Postgres, and a LiteLLM proxy that sends its model calls to Bedrock (GPT-6.1 Terra, GPT-5.6 Terra, Cohere embed and rerank). Everything listens only on localhost.
+2. **The catalog connection.** It catalogs our database with the `ao_catalog` login. That login sees only director-level rows and only structural columns, never quotes, transcript text or chunks. Higher-level facts are invisible to it by design.
 3. **Catalog ingest** (at startup, daily, or on `finch restart ao-ingestion`): lists the tables and views it can see, profiles the columns, samples values, and embeds descriptions.
 4. **Compile** (`finch exec ao-backend python -m auto_ontology.semantic --database-name leadership`): the model names a business term for each table ("Current Decision", "Meeting", …), writes a description, maps columns, and infers joins from the foreign keys and the data.
-5. **What you see in its UI** (http://localhost:3000, login in `ao/.env`): the terms, their columns and joins, and a chat that writes SQL over the director-level view.
+5. **Chat runs as the person asking.** Its chat writes SQL from the catalog, then runs it as the signed-in person's own Postgres login (Karen → `u_p1`, Ana → `u_p8`), so our row-level security decides every answer, the same rule `demo_questions.py` shows. A small startup wrapper in `ao/wrapper/` does this without editing Auto-Ontology's files. It reuses the hook Auto-Ontology has for running Databricks queries as the signed-in user, maps the account's email to a login, opens that login read-only, and refuses any account with no mapping (including the admin). The backend port 3001 is not published, so only the signed-in UI can reach it.
+6. **What you see in its UI** (http://localhost:3000): the terms, their columns and joins, and the chat. Sign in as a person with `ao/.users.env` (created by `./ao/add_users.sh`: Karen, Elena, Luis, Ana); the admin login in `ao/.env` can manage the ontology but not chat.
 
-Today Auto-Ontology runs beside our pipeline, not inside it. The planned use is for answering questions: it maps a question to tables and joins, and our code runs the SQL as the person asking, so access stays per person.
+The catalog stays at director level on purpose. Tables, columns and joins are the same at every level, and the catalog's sample values are shown to every user and given to the model, so a higher-level catalog would leak.
 
 ## Scalability: an honest review
 
@@ -165,19 +167,20 @@ What breaks or needs work:
 4. **Topics are free text.** Every model run can invent new topic names, so topics multiply and "everything about X" gets weaker. They need a fixed list or a merge step.
 5. **Access rules are per row.** The visibility check runs for every row read. It is fine at this size. With much more data it needs indexes on attendance and fact ids, and it should be load-tested. It also only supports nested levels; departments or deal teams would need a new policy.
 6. **Search is keyword only.** Chunks have no embeddings yet.
-7. **Auto-Ontology only sees the director view.** Its chat can't answer VP or CEO questions, and it has one shared login, not per-person access. That is why the plan keeps SQL execution in our code.
+7. **Auto-Ontology's chat trusts its own sign-in.** Answers are per person, but Auto-Ontology decides who you are, all person logins share one password in this PoC, its admins can read stored conversations, and chat answers carry no verbatim quotes (the catalog has no quote columns). The wrapper depends on two upstream function names; it stops the backend if they disappear, and the log line `chat SQL for … runs as Postgres login …` confirms it on each question.
 8. **Real transcripts are messier.** Speech-to-text errors and wrong speaker labels will make exact-quote matching fail more often. The transcripts here were written by an LLM, so current accuracy is likely optimistic.
 9. **It runs on one laptop.** Finch, local ports and SSO credentials that expire about every 8 hours (`./ao/up.sh --creds`). A shared deployment needs a server, real sign-in for the review page, and managed credentials.
 
 ## Run it yourself, one document at a time
 
-Current state: a clean slate. The database holds only the ten people, and Auto-Ontology's catalog is empty.
+Current state: a clean slate. The database holds only the nine people, and Auto-Ontology's catalog is empty.
 
 ```bash
 git submodule update --init          # once, if you cloned without --recurse-submodules
 uv sync                              # once
 ./poc/db_setup.sh                    # start the facts database (add --recreate to wipe it)
 ./ao/up.sh                           # start Auto-Ontology (first build ~9 min); ./ao/up.sh --creds every ~8 h
+./ao/add_users.sh                    # once: sign-in accounts for Karen, Elena, Luis, Ana (passwords in ao/.users.env)
 uv run python poc/check_corpus.py    # check the transcripts' format and restricted content
 ```
 
@@ -201,7 +204,7 @@ uv run python poc/review_app.py      # http://127.0.0.1:8765, sign in as Luis, E
 # 4. Ask as a person
 uv run python poc/demo_questions.py --as P8    # Ana (director); also P7 Luis, P4 Elena, P1 Karen
 
-# 5. Refresh Auto-Ontology and look at its UI (http://localhost:3000)
+# 5. Refresh Auto-Ontology, then ask in its UI (http://localhost:3000) as Karen and as Ana and compare
 finch restart ao-ingestion           # re-catalog what ao_catalog can see
 finch exec ao-backend python -m auto_ontology.semantic --database-name leadership
 ```

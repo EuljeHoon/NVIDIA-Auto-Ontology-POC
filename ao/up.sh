@@ -61,6 +61,16 @@ EOF
   chmod 600 .env
 fi
 
+# Chat runs as the signed-in person's own Postgres login (ao/wrapper). Auto-Ontology account email ->
+# login. Rewritten every run from the people password in ../.env. Only the backend container reads it.
+people_pw=$(grep '^PG_PEOPLE_PASSWORD=' ../.env | cut -d= -f2)
+cat > .backend-users.env <<EOF
+PER_USER_PG_DATABASE=leadership
+PER_USER_PG_PASSWORD=$people_pw
+PER_USER_PG_LOGINS=karen@leadership-poc.local=u_p1,marcus@leadership-poc.local=u_p2,elena@leadership-poc.local=u_p4,david@leadership-poc.local=u_p5,hannah@leadership-poc.local=u_p6,luis@leadership-poc.local=u_p7,ana@leadership-poc.local=u_p8,grace@leadership-poc.local=u_p9,tomas@leadership-poc.local=u_p10
+EOF
+chmod 600 .backend-users.env
+
 finch compose -f compose.yaml --env-file .env build auto-ontology-migrate frontend-migrate
 finch compose -f compose.yaml --env-file .env up -d postgres litellm
 for _ in $(seq 1 30); do finch exec ao-postgres pg_isready -q 2>/dev/null && break; sleep 1; done
