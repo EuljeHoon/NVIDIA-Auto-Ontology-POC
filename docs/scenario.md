@@ -4,14 +4,14 @@ Fictional. Five meetings follow one project, **Service.AI**: an assistant that a
 
 ## Clearance levels
 
-Nested: `director` (0) < `senior_director` (1) < `vp` (2) < `ceo` (3). A person sees a meeting's facts if the meeting is at or below their level, **or** they attended it.
+Nested: `director` (0) < `senior_director` (1) < `vp` (2) < `ceo` (3). Karen is the only CEO-level person; Marcus (CFO) is VP level and sees D3 because he attended it. A person sees a meeting's facts if the meeting is at or below their level, **or** they attended it.
 
 ## Cast (only these speak)
 
 | Id | Name | Title | Level |
 |---|---|---|---|
 | P1 | Karen Holt | Chief Executive Officer | ceo |
-| P2 | Marcus Webb | Chief Financial Officer | ceo |
+| P2 | Marcus Webb | Chief Financial Officer | vp |
 | P4 | Elena Park | VP, AI Transformation Office | vp |
 | P5 | David Okafor | VP Aftermarket & Service | vp |
 | P7 | Luis Moreno | Senior Director, Global Data Science | senior_director |

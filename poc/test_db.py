@@ -52,7 +52,7 @@ INSERT INTO kb.meetings VALUES
  ('M6','ATO Steering Committee follow-up','2026-04-09','ATO Steering','director');
 INSERT INTO kb.attendance (meeting_id, person_id, classification) VALUES
  ('M2','P4','director'),('M2','P9','director'),('M2','P10','director'),('M2','P7','director'),
- ('M3','P1','ceo'),('M3','P4','ceo'),('M3','P2','ceo'),('M3','P3','ceo'),
+ ('M3','P1','ceo'),('M3','P4','ceo'),('M3','P2','ceo'),
  ('M4','P5','vp'),('M4','P6','vp'),('M4','P7','vp'),
  ('M5','P7','senior_director'),('M5','P8','senior_director'),('M5','P10','senior_director'),
  ('M6','P4','director'),('M6','P7','director'),('M6','P8','director'),('M6','P9','director'),('M6','P10','director');
@@ -79,9 +79,9 @@ INSERT INTO kb.decisions VALUES
  ('DE25','M6','T1','Pilot expands to 20 dealers','decided',NULL,'D6',0,5,'quote','director','fx','fixture'),
  ('DE26','M6','T10','Harness is a launch gate','decided',NULL,'D6',0,5,'quote','director','fx','fixture');
 INSERT INTO kb.action_items VALUES
- ('A5','M2','T1','P3','Architecture and security review','2026-04-02','D2',0,5,'quote','director','fx','fixture'),
- ('A6','M2','T1','P3','Cost model','2026-03-26','D2',0,5,'quote','director','fx','fixture'),
- ('A16','M3','T13','P3','Negotiate AWS commitment','2026-03-27','D3',0,5,'quote','ceo','fx','fixture'),
+ ('A5','M2','T1','P5','Architecture and security review','2026-04-02','D2',0,5,'quote','director','fx','fixture'),
+ ('A6','M2','T1','P5','Cost model','2026-03-26','D2',0,5,'quote','director','fx','fixture'),
+ ('A16','M3','T13','P5','Negotiate AWS commitment','2026-03-27','D3',0,5,'quote','ceo','fx','fixture'),
  ('A22','M4','T12','P7','Usage telemetry for pricing tiers','2026-04-09','D4',0,5,'quote','vp','fx','fixture');
 INSERT INTO kb.fact_events (fact_kind, fact_id, change, new_value, meeting_id, doc_id, quote_start, quote_end, quote, classification, run_id, provenance) VALUES
  ('decision','DE3','status','revised','M6','D6',0,5,'quote','director','fx','fixture'),
@@ -141,11 +141,11 @@ def run_tests():
     expect("Karen current status (exec session scrapped DE25)", [r for r in rows(STATUS, "u_p1") if r.startswith("DE25")],
            ["DE25=scrapped"])
     expect("Luis sees DE19 revised", [r for r in rows(STATUS, "u_p7") if r.startswith("DE19")], ["DE19=revised"])
-    expect("Grace Priya's open actions", rows(
-        "SELECT action_id || ' ' || due FROM kb.action_items_current WHERE owner_id='P3' AND status='open' ORDER BY 1", "u_p9"),
+    expect("Grace David's open actions", rows(
+        "SELECT action_id || ' ' || due FROM kb.action_items_current WHERE owner_id='P5' AND status='open' ORDER BY 1", "u_p9"),
         ["A5 2026-04-23"])
-    expect("Karen Priya's open actions", ids(
-        "SELECT action_id FROM kb.action_items_current WHERE owner_id='P3' AND status='open'", "u_p1"), ["A16", "A5"])
+    expect("Karen David's open actions", ids(
+        "SELECT action_id FROM kb.action_items_current WHERE owner_id='P5' AND status='open'", "u_p1"), ["A16", "A5"])
 
     # Links: visible only when every fact they touch is visible.
     expect("Grace links", rows(LINKS, "u_p9"), ["DE25>DE3"])
