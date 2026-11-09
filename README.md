@@ -171,6 +171,54 @@ What breaks or needs work:
 8. **Real transcripts are messier.** Speech-to-text errors and wrong speaker labels will make exact-quote matching fail more often. The transcripts here were written by an LLM, so current accuracy is likely optimistic.
 9. **It runs on one laptop.** Finch, local ports and SSO credentials that expire about every 8 hours (`./ao/up.sh --creds`). A shared deployment needs a server, real sign-in for the review page, and managed credentials.
 
+## Short commands
+
+`Taskfile.yml` wraps the steps below ([go-task](https://taskfile.dev); `task --list` shows them all).
+
+| Command | What it does |
+|---|---|
+| `task up` / `task down` | Start or stop every container. Data and accounts are kept. |
+| `task creds` | Refresh the AWS SSO credentials (about every 8 hours). |
+| `task status` | Running containers, loaded documents, pending review cards. |
+| `task load DOCS=D2` | Extract, then ingest, one document at a time. Skips work already done. `BASELINE=1` auto-approves the review cards. |
+| `task extract DOCS=D2` / `task ingest DOCS=D2` | The two halves on their own. |
+| `task review` | Review page. |
+| `task ask AS=P1` / `task compare` | Demo questions as one person, or as one person per level. |
+| `task snapshot NAME=before` / `task diff` | Save every level's answers, then show what changed between two saves. |
+| `task ao:refresh` | Re-catalog and recompile Auto-Ontology after ingesting. |
+| `task reset` | Wipe the facts database back to the people (asks first). |
+
+### Demo 1: answers differ by level (D1 to D4)
+
+```bash
+task demo:upto4      # wipe, load D1-D4 with cards auto-approved, refresh Auto-Ontology, compare
+```
+
+With D1-D4 loaded, each person sees:
+
+| Person | Level | Sees | Why |
+|---|---|---|---|
+| Ana (P8) | director | D1 | her level; she attended only D1 |
+| Luis (P7) | senior director | D1, D2, D4 | D2 by level, D4 because he attended it |
+| David (P5) | VP | D1, D2, D4 | his level; not D3 (CEO), which he didn't attend |
+| Elena (P4) | VP | D1-D4 | D3 because she attended it |
+| Karen (P1) | CEO | D1-D4 | her level |
+
+So "What is the year-one cost?" has no answer for Ana, gives the $1.2M working budget for Luis and David, and adds the $1.5M hard cap for Elena and Karen. In the Auto-Ontology UI, sign in as Karen and as Ana (passwords in `ao/.users.env`) and ask the same question.
+
+### Demo 2: what one new meeting changes (D5)
+
+Run after Demo 1:
+
+```bash
+task demo:d5             # save everyone's answers, extract + ingest D5, refresh Auto-Ontology
+task review              # approve D5's changes; sign in as Elena or Karen to see every card
+task snapshot NAME=after
+task diff                # per level: what each person's answers gained or lost
+```
+
+D5 is director level, so everyone gets its new facts (20 dealers, July 15, $1.45M, voice input dropped). Its changes to earlier facts follow each fact's own level. For example, only people who could see the D4 approval see it marked as replaced. Ana sees the new numbers without the VP decision they replace.
+
 ## Run it yourself, one document at a time
 
 Current state: a clean slate. The database holds only the nine people, and Auto-Ontology's catalog is empty.
@@ -205,8 +253,7 @@ uv run python poc/review_app.py      # http://127.0.0.1:8765, sign in as Luis, E
 uv run python poc/demo_questions.py --as P8    # Ana (director); also P7 Luis, P4 Elena, P1 Karen
 
 # 5. Refresh Auto-Ontology, then ask in its UI (http://localhost:3000) as Karen and as Ana and compare
-finch restart ao-ingestion           # re-catalog what ao_catalog can see
-finch exec ao-backend python -m auto_ontology.semantic --database-name leadership
+task ao:refresh                      # re-catalog what ao_catalog can see, then recompile
 ```
 
 Two things to watch while you go:
