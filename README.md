@@ -105,7 +105,7 @@ flowchart TB
    - owners and proposers are in the directory, and dates are real `YYYY-MM-DD` values
    - every change or link points to a fact that exists, and the change makes sense for it (a task can be "done", not "revised")
 
-   A failed item goes back to the model once, with the error. If it still fails, it's dropped and listed under `rejected`.
+   A failed item goes back to the model once, with the error. If it still fails, it's dropped and listed under `rejected`. An item the model leaves out of its retry is dropped without being listed; `raw.jsonl` still has both answers.
 6. **Rules in code.** If a decision revises or adopts an earlier one, the earlier one also gets the status `revised`. Each change takes the strictest level of everything it touches.
 7. **Saved output.** `extraction/runs/RUN/D#.json` holds the facts, changes, links, segments and rejected items, plus provenance (model, prompt hash, git commit, transcript hash). Every raw model call is in `raw.jsonl`.
 
@@ -137,7 +137,7 @@ Ingestion makes no model calls. It loads one saved document into Postgres as the
 | `03_people.sql` | The nine people and their levels, standing in for an HR directory. Karen is the only CEO. |
 | `04_catalog.sql` | Descriptions of every table and column Auto-Ontology catalogs, as `COMMENT ON`. A comment ending in "Joins kb.table.column." declares a join, because views have no foreign keys. |
 
-`./poc/db_setup.sh --recreate` drops the database and rebuilds it empty, with only the people loaded. `uv run python poc/test_db.py` runs 42 access tests on a throwaway copy.
+`./poc/db_setup.sh --recreate` drops the database and rebuilds it empty, with only the people loaded. `uv run python poc/test_db.py` runs 44 access tests on a throwaway copy. `uv run python poc/test_extract.py` tests the quote gate, with no model or database calls.
 
 ### 4. How Auto-Ontology connects (`ao/`)
 
@@ -190,6 +190,9 @@ What breaks or needs work:
 | `task ao:prompt` | Load `ao/custom_prompt.md` (how to filter by project and build timelines) into Auto-Ontology's chat prompt. `ao:rebuild` runs it too. |
 | `task ao:rebuild` | Rebuild the ontology from scratch, after editing `db/04_catalog.sql` or a compile that ran while credentials were expired. |
 | `task reset` | Wipe the facts database back to the people (asks first). |
+| `task test` | The access tests (`poc/test_db.py`) on a throwaway database. |
+| `task ao:users` | Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana). Passwords go to `ao/.users.env`. |
+| `task ao:logins` | Which Postgres login each recent chat question ran as. |
 
 ### Demo 1: answers differ by level (D1 to D4)
 
@@ -224,7 +227,7 @@ D5 is director level, so everyone gets its new facts (20 dealers, July 15, $1.45
 
 ## Run it yourself, one document at a time
 
-Current state: a clean slate. The database holds only the nine people, and Auto-Ontology's catalog is empty.
+After a fresh setup (or `task reset`), the database holds only the nine people, and Auto-Ontology's catalog is empty.
 
 ```bash
 git submodule update --init          # once, if you cloned without --recurse-submodules
