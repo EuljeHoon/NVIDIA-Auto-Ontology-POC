@@ -23,14 +23,20 @@ api -o /dev/null -w '%{http_code}' "$APP/api/auth/sign-in/email" -d "$(json emai
 umask 077; touch .users.env
 for u in "${users[@]}"; do
   name=${NAMES[$u]:?unknown person $u}; email="$u@leadership-poc.local"
-  if grep -q "^$email=" .users.env; then echo "$email: already created"; continue; fi
+  # Passwords stay the same for the PoC: reuse the saved one if the account has to be recreated.
+  pw=$(grep "^$email=" .users.env | head -1 | cut -d= -f2- || true)
+  if [ -n "$pw" ] && api -o /dev/null -w '%{http_code}' -c /dev/null -b /dev/null "$APP/api/auth/sign-in/email" \
+       -d "$(json email "$email" password "$pw")" | grep -q '^200$'; then
+    echo "$email: exists, password unchanged"; continue
+  fi
   resp=$(api "$APP/api/invitations" -d "$(json email "$email" name "$name" role viewer)")
   url=$(printf '%s' "$resp" | uv run --no-project python -c 'import json,sys;print(json.load(sys.stdin).get("url") or "")')
-  [ -n "$url" ] || { echo "$email: invitation failed: $resp" >&2; exit 1; }
-  pw=$(uv run --no-project python -c 'import secrets;print(secrets.token_urlsafe(18))')
+  [ -n "$url" ] || { echo "$email: invitation failed (account may exist with another password): $resp" >&2; exit 1; }
+  saved=$pw
+  [ -n "$pw" ] || pw=$(uv run --no-project python -c 'import secrets;print(secrets.token_urlsafe(18))')
   api -o /dev/null -w '%{http_code}' "$APP/api/invitations/${url##*/}/accept" -d "$(json password "$pw")" \
     | grep -q '^200$' || { echo "$email: accept failed" >&2; exit 1; }
-  echo "$email=$pw" >> .users.env
-  echo "$email: created"
+  [ -n "$saved" ] || echo "$email=$pw" >> .users.env
+  echo "$email: created${saved:+ with the saved password}"
 done
 echo "Sign-in passwords are in ao/.users.env"

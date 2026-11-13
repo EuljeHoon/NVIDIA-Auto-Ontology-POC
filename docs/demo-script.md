@@ -40,7 +40,7 @@ task compare
 
 Point to make: Luis never learns about the $1.5M cap, because Elena kept it out of D4. Karen knows about 10 dealers only because Elena said it in D3.
 
-**2. Auto-Ontology chat** (http://localhost:3000). Sign in as Karen, then as Ana, and ask:
+**2. Auto-Ontology chat** (http://localhost:3000; use `localhost`, not `127.0.0.1`). The email is the part before `=` in `ao/.users.env`, the password everything after it. Sign in as Karen, then as Ana, and ask:
 
 - *How many dealers are in the Service.AI pilot?* Karen: 10, decided. Ana: 10, a proposal.
 - *What is the year-one budget?* Karen: the $1.5M cap. Ana: nothing.
