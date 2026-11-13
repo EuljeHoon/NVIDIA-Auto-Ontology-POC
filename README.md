@@ -134,6 +134,8 @@ Ingestion writes one document as the insert-only login `ingest_writer`, in one t
 | `03_people.sql` | The nine people and their levels, standing in for an HR directory. |
 | `04_catalog.sql` | Descriptions of every table and column Auto-Ontology catalogs. A comment ending in "Joins kb.table.column." declares a join. |
 
+**Measures.** `kb.measures` lists the quantities leaders ask about (pilot dealers, launch date, year-one cost, budget cap, …). A decision that fixes one stores the value in `measure`, `amount` and `on_date`, checked in code against the list. So "how many dealers?" is a column read, and a same-measure, different-value decision is flagged as a conflict by a rule, not by the model.
+
 **Threads.** `kb.decision_threads` follows visible `approves` and `replaces` links back to the earliest decision, so the D1 proposal, the D4 decision and the D5 decision share one `thread_id` for Luis. For Ana, who can't see D4, the D1 proposal and the D5 decision form the thread.
 
 **Tests**, all on throwaway databases: `uv run python poc/test_db.py` (61 access checks on the D1–D5 story), `poc/test_pipeline.py` (ingest, auto-approval, flags and candidate visibility, with fake embeddings), `poc/test_extract.py` (the gates, no database or model).

@@ -43,6 +43,10 @@ D2 and D4 have no channel, so they're matched to the project by name. D3 is in t
 | Luis (senior director) | ✓ | ✓ | | ✓ | ✓ |
 | Ana, Tomás, Grace (director) | ✓ | | | | ✓ |
 
+## Measures: quantities stored as values
+
+Decisions that fix a quantity store it in columns (`measure`, `amount`, `on_date`), from the list in `kb.measures`: `pilot_dealers`, `launch_date`, `year_one_cost`, `year_one_budget_cap`, `diagnosis_speedup`, `warranty_savings`, `roi_checkpoint_days`. "How many dealers?" is `amount` where `measure = 'pilot_dealers' AND is_current`, so the answer never depends on wording. A new decision on the same measure with a different value, which doesn't say it replaces the old one, is flagged as a conflict by a rule in code.
+
 ## Verbs: how a meeting changes earlier facts
 
 | Verb | Effect on the earlier fact |
@@ -92,7 +96,6 @@ Karen knows only what Elena brings up. Elena opens with the readout of the lower
 Elena relays the approval and keeps the CEO's cap to herself (no "$1.5M" in the transcript).
 - Decided: pilot approved; 10 dealers; launch June 1; built in-house on Bedrock; working budget $1.2M.
 - Approves: the D1 proposals for Service.AI, 10 dealers and Bedrock (Luis can see D1). Reaffirms the CEO's approval (Elena can see D3).
-- Flagged for review: the $1.2M working budget looks like it contradicts the $1.5M cap. Elena (the only reviewer who sees both) should keep both: the budget sits under the cap.
 - Completes: Elena's "tell Luis it's approved" (D3 task; Elena can see D3).
 - Tasks: Luis hires three engineers (Apr 15); Luis writes the implementation plan (Apr 30).
 - Risk: hiring delays push the June 1 launch (Luis).

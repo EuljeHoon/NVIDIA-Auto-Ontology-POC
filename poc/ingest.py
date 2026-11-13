@@ -158,10 +158,12 @@ def ingest_doc(conn, run_id, out, people):
         tail = (f["doc"], f["quote_start"], f["quote_end"], f["quote"], vec(v), run_id)
         if f["kind"] == "decision":
             cur.execute("""INSERT INTO kb.decisions (decision_id, meeting_id, project_id, summary, initial_status, proposed_by,
-                             doc_id, quote_start, quote_end, quote, embedding, run_id, provenance)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')""",
+                             measure, amount, on_date, doc_id, quote_start, quote_end, quote, embedding, run_id, provenance)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')""",
                         (f["id"], m["meeting_id"], pid, f["summary"], f["status"],
-                         people[f["proposed_by"]][0] if f.get("proposed_by") else None, *tail))
+                         people[f["proposed_by"]][0] if f.get("proposed_by") else None,
+                         f.get("measure"), f.get("amount") if f.get("measure") else None,
+                         f.get("on_date") if f.get("measure") else None, *tail))
         elif f["kind"] == "action_item":
             cur.execute("""INSERT INTO kb.action_items (action_id, meeting_id, project_id, owner_id, task, initial_due,
                              doc_id, quote_start, quote_end, quote, embedding, run_id, provenance)

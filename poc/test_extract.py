@@ -23,8 +23,11 @@ def ref(**kw):
             "quote": DONE, **kw}
 
 
+MEASURES = {"pilot_dealers": "count", "launch_date": "date"}
+
+
 def gate(**data):
-    return read_gate(BODY, PEOPLE)(data)
+    return read_gate(BODY, PEOPLE, MEASURES)(data)
 
 
 # Pass 1: facts.
@@ -38,6 +41,15 @@ for bad in [action(quote="Ana will send a cost estimate by the twentieth."), act
     assert out["action_items"] == [] and len(errors) == 1, (bad, errors)
 out, errors = gate(decisions=[decision(status="proposed")])
 assert errors and not out["decisions"], "a proposal needs proposed_by"
+
+# Measures: from the list, one value of the right type.
+out, errors = gate(decisions=[decision(measure="pilot_dealers", amount=20)])
+assert not errors and out["decisions"][0]["amount"] == 20, errors
+for bad in [decision(measure="dealer_count", amount=20), decision(measure="pilot_dealers"),
+            decision(measure="pilot_dealers", amount=20, on_date="2026-07-15"),
+            decision(measure="launch_date", amount=15), decision(amount=20)]:
+    out, errors = gate(decisions=[bad])
+    assert not out["decisions"] and len(errors) == 1, (bad, errors)
 
 # Pass 1: references.
 out, errors = gate(references=[ref()])

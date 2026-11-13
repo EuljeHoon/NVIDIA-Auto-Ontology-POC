@@ -109,6 +109,11 @@ INSERT INTO kb.fact_links (from_kind, from_id, relation, to_kind, to_id, meeting
  ('decision','DE6','reaffirms','decision','DE2','M5','D5',0,5,'quote','fx','fixture',now(),'u_p7');
 """
 
+MEASURE_FIXTURE = """UPDATE kb.decisions SET measure = 'pilot_dealers', amount = 10 WHERE decision_id IN ('DE1', 'DE5');
+UPDATE kb.decisions SET measure = 'pilot_dealers', amount = 20 WHERE decision_id = 'DE6';
+UPDATE kb.decisions SET measure = 'year_one_budget_cap', amount = 1500000 WHERE decision_id = 'DE4';
+"""  # fixture setup only, as the owner
+
 DECISIONS = "SELECT decision_id FROM kb.decisions"
 MEETINGS = "SELECT meeting_id FROM kb.meetings"
 STATUS = "SELECT decision_id || '=' || status FROM kb.decisions_current ORDER BY 1"
@@ -124,6 +129,7 @@ def main():
         psql("".join((ROOT / "db" / f).read_text() for f in ["01_schema.sql", "02_access.sql", "03_people.sql", "04_catalog.sql"]))
         psql(f"GRANT CONNECT ON DATABASE {DB} TO PUBLIC;")
         psql(FIXTURE, user="ingest_writer")
+        psql(MEASURE_FIXTURE)
         run_tests()
     finally:
         psql(f"DROP DATABASE IF EXISTS {DB};", db="postgres")
@@ -163,6 +169,14 @@ def run_tests():
     expect("Luis A2 rescheduled and reassigned", rows(
         "SELECT due || ' ' || owner_id || ' was ' || initial_due || ' ' || initial_owner_id FROM kb.action_items_current WHERE action_id='A2'",
         "u_p7"), ["2026-03-09 P8 was 2026-03-06 P7"])
+
+    # Measures: "how many dealers" is a column read, current per person.
+    DEALERS = "SELECT decision_id || '=' || amount::int FROM kb.decisions_current WHERE measure='pilot_dealers' AND is_current ORDER BY 1"
+    expect("Ana dealers now", rows(DEALERS, "u_p8"), ["DE6=20"])
+    expect("Luis dealers now", rows(DEALERS, "u_p7"), ["DE6=20"])
+    expect("Elena dealers now (no D5)", rows(DEALERS, "u_p4"), ["DE5=10"])
+    expect("Karen dealers (not in D3)", rows(DEALERS, "u_p1"), [])
+    expect("ao_catalog reads measure values", rows(DEALERS, "ao_catalog"), ["DE6=20"])
 
     # Links: both ends and the meeting visible; revoked links never count.
     expect("Ana links", rows(LINKS, "u_p8"), ["DE6 replaces DE1"])

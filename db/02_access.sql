@@ -125,6 +125,7 @@ GRANT EXECUTE ON FUNCTION review.undo_card(bigint, text) TO kb_reviewer;
 -- is_current: the fact still stands (not approved into, replaced by, or closed by something later you can see).
 CREATE OR REPLACE VIEW kb.decisions_current WITH (security_invoker = true) AS
 SELECT d.decision_id, d.meeting_id, d.project_id, d.summary, d.proposed_by,
+       d.measure, d.amount, d.on_date,
        coalesce(e.new_value, d.initial_status) AS status,
        coalesce(e.new_value, d.initial_status) IN ('proposed', 'decided', 'deferred') AS is_current,
        e.meeting_id AS status_changed_in,
@@ -232,9 +233,10 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA kb, review TO ingest_writer;
 
 -- Auto-Ontology: structural columns only. Its login is director level with no attendance, so it sees
 -- meetings a director attended. No transcript bodies, no chunks, no quotes, no embeddings.
-GRANT SELECT ON kb.levels, kb.people, kb.projects, kb.meetings, kb.attendance, kb.runs TO ao_catalog;
+GRANT SELECT ON kb.levels, kb.people, kb.measures, kb.projects, kb.meetings, kb.attendance, kb.runs TO ao_catalog;
 GRANT SELECT (doc_id, meeting_id, title, doc_type, held_on) ON kb.documents TO ao_catalog;
-GRANT SELECT (decision_id, meeting_id, project_id, summary, initial_status, proposed_by, doc_id, run_id, provenance)
+GRANT SELECT (decision_id, meeting_id, project_id, summary, initial_status, proposed_by, measure, amount, on_date,
+                doc_id, run_id, provenance)
     ON kb.decisions TO ao_catalog;
 GRANT SELECT (action_id, meeting_id, project_id, owner_id, task, initial_due, doc_id, run_id, provenance)
     ON kb.action_items TO ao_catalog;

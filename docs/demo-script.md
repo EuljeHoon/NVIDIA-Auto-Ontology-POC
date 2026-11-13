@@ -18,7 +18,7 @@ The rule to say out loud: **you see a meeting if you attended it or someone at y
 ```bash
 task creds            # if SSO expired (about every 8 hours)
 task up               # facts Postgres + Auto-Ontology
-task status           # D1-D4 loaded, 1 card pending
+task status           # D1-D4 loaded, 0 cards pending
 ```
 
 To start over: `task demo:upto4` wipes, extracts and ingests D1–D4 (about 2 minutes), and rebuilds Auto-Ontology.
@@ -42,7 +42,7 @@ Point to make: Luis never learns about the $1.5M cap, because Elena kept it out 
 
 **2. Auto-Ontology chat** (http://localhost:3000; use `localhost`, not `127.0.0.1`). The email is the part before `=` in `ao/.users.env`, the password everything after it. Sign in as Karen, then as Ana, and ask:
 
-- *How many dealers are in the Service.AI pilot?* Karen: 10, decided. Ana: 10, a proposal.
+- *How many dealers are in the Service.AI pilot?* Karen: 10, decided. Ana: 10, a proposal. (Read from the `pilot_dealers` measure, not parsed from text.)
 - *What is the year-one budget?* Karen: the $1.5M cap. Ana: nothing.
 - *Which meetings about Service.AI do I have, and who chaired them?* Karen: the CEO review only. Ana: the idea session only.
 - *What risks are open, and who raised them?* Karen: Marcus's usage cost, and David's support-call risk (relayed by Elena). Ana: her own torque risk and Tomás's trust risk.
@@ -55,7 +55,7 @@ More questions with expected rows per person are in `docs/permission-scenarios.m
 
 **3. Review page** (`task review`, http://127.0.0.1:8765):
 
-- **Elena, Waiting for you:** one card. D4's $1.2M budget is flagged as conflicting with the CEO's $1.5M cap. Choose **Keep both as separate decisions**, since the budget sits under the cap.
+- **Waiting for you:** nothing for anyone. Every D1–D4 change was clear. (The $1.2M cost and the $1.5M cap are different measures, so they don't conflict.)
 - **Elena, Applied automatically:** D2 tasks closed in D3, the D3 task closed in D4, and the restated approval. Each one has an Undo button.
 - **Luis, Applied automatically:** the D1 tasks closed in D2, and the D1 proposals approved in D4.
 - **Karen:** nothing. Every change was said in, or is about, a meeting she wasn't in.

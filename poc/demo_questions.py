@@ -12,10 +12,9 @@ import textwrap
 from common import connect, nice_date
 
 QUESTIONS = [
-    ("How many dealers are in the Service.AI pilot?", "decision",
-     "d.summary ~* '\\m(10|20|ten|twenty)\\M[^.]*dealer'"),
-    ("When does the pilot launch?", "decision", "d.summary ~* 'launch|june|july'"),
-    ("What is the year-one cost?", "decision", "d.summary ~* 'budget|cost|\\$[0-9]'"),
+    ("How many dealers are in the Service.AI pilot?", "decision", "c.measure = 'pilot_dealers'"),
+    ("When does the pilot launch?", "decision", "c.measure = 'launch_date'"),
+    ("What is the year-one cost?", "decision", "c.measure IN ('year_one_cost', 'year_one_budget_cap')"),
     ("Is voice input in the pilot?", "decision", "d.summary ~* 'voice'"),
     ("What are Luis's open action items?", "action_item", "c.owner_id = 'P7' AND c.is_current"),
 ]
@@ -56,7 +55,10 @@ def main():
         for q, kind, where in QUESTIONS:
             print(f"Q: {q}")
             if kind == "decision":
-                cur.execute(f"""SELECT d.decision_id, c.status, d.summary, m.title, m.held_on, d.quote
+                cur.execute(f"""SELECT d.decision_id, c.status,
+                                coalesce(c.measure || ' = ' || coalesce(to_char(c.amount, 'FM999,999,999,990.##'),
+                                         c.on_date::text) || ': ', '') || d.summary,
+                                m.title, m.held_on, d.quote
                                 FROM kb.decisions d JOIN kb.decisions_current c USING (decision_id)
                                 JOIN kb.meetings m ON m.meeting_id = d.meeting_id WHERE {where}
                                 ORDER BY c.is_current DESC, m.held_on DESC""")

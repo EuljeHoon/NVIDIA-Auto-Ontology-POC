@@ -102,6 +102,23 @@ CREATE TABLE IF NOT EXISTS kb.runs (
     started_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Measures: the quantities leaders ask about ("how many dealers", "when is launch", "what is the budget").
+-- A decision that sets one stores its value in columns, so the answer is a query, not text parsing.
+CREATE TABLE IF NOT EXISTS kb.measures (
+    measure     text PRIMARY KEY,
+    unit        text NOT NULL CHECK (unit IN ('count', 'usd', 'date', 'percent', 'hours', 'days')),
+    description text NOT NULL
+);
+INSERT INTO kb.measures VALUES
+    ('pilot_dealers',        'count',   'Number of dealers in the pilot'),
+    ('launch_date',          'date',    'Date the pilot or product launches'),
+    ('year_one_cost',        'usd',     'Planned year-one cost: the working budget or cost estimate'),
+    ('year_one_budget_cap',  'usd',     'Hard ceiling on year-one spend'),
+    ('diagnosis_speedup',    'percent', 'Target reduction in diagnosis time'),
+    ('warranty_savings',     'usd',     'Target warranty savings per year'),
+    ('roi_checkpoint_days',  'days',    'Days after launch before the ROI checkpoint')
+ON CONFLICT DO NOTHING;
+
 -- Facts. Each states one subject. embedding = Cohere embed v4 (1024) of the summary/task/description,
 -- written at ingest; extraction uses it to find which earlier fact a new meeting refers to.
 -- quote = substring(documents.body from quote_start+1 for quote_end-quote_start); checked at ingest.
@@ -112,6 +129,10 @@ CREATE TABLE IF NOT EXISTS kb.decisions (
     summary        text NOT NULL,
     initial_status text NOT NULL CHECK (initial_status IN ('proposed', 'decided')),
     proposed_by    text REFERENCES kb.people,
+    measure        text REFERENCES kb.measures,    -- set when the decision fixes one of kb.measures
+    amount         numeric,                        -- the value, for count/usd/percent/hours/days measures
+    on_date        date,                           -- the value, for date measures
+    CHECK (measure IS NULL OR (amount IS NULL) <> (on_date IS NULL)),
     doc_id         text NOT NULL REFERENCES kb.documents,
     quote_start    int  NOT NULL,
     quote_end      int  NOT NULL,

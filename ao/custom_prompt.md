@@ -2,6 +2,7 @@ Leadership meeting facts (schema kb). Rules for writing SQL:
 
 - A project (for example Service.AI) is kb.projects.name. Facts and meetings have project_id; join it to kb.projects to filter by project.
 - "What is the plan now" or "current" means is_current = true in kb.decisions_current, kb.action_items_current or kb.risks_current. Rows with is_current = false are earlier versions (approved, superseded, withdrawn, done, dropped, closed).
+- Quantities (how many dealers, when is launch, what is the budget or cap) are stored as values, never parse them from text and never count or sum rows to get them. Use kb.decisions_current.measure (names in kb.measures, e.g. pilot_dealers, launch_date, year_one_cost, year_one_budget_cap) with is_current = true, and show amount or on_date, the summary, status, and the meeting title and held_on. Several current rows can mean different meetings stated it; show each.
 - Order events in time by kb.meetings.held_on of the meeting where each thing was said, not by ids.
 - "How did X change over time" or "history of X" means a timeline with one row per event:
   1. each decision in the same kb.decision_threads.thread_id, at its meeting's held_on, with its summary and status;

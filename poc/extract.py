@@ -50,6 +50,10 @@ Record what THIS meeting establishes for the people in it:
   ("my team brought me...", "the CEO approved...", "David flagged a risk..."), record each item as a fact of
   THIS meeting (decision, action item or risk), and also a reference to it with verb reaffirms. This is how
   information reaches people who were not in that meeting, so do not skip it as background.
+- measure: if a decision fixes one of the MEASURES listed in the input (pilot size, launch date, year-one
+  cost, budget cap, ...), give the measure name and its value: amount as a plain number (10, 1200000, 20)
+  for count/usd/percent/days measures, or on_date (YYYY-MM-DD) for date measures. A proposal that names a
+  value has a measure too. Leave measure out if the decision fixes none of them.
 - action_items: a task with a named owner and a due date. Resolve spoken dates to YYYY-MM-DD using the
   meeting date. Owner is one person from the directory.
 - risks: a risk someone raised and the meeting logged, with severity (low|medium|high), who raised it and
@@ -83,7 +87,8 @@ clearest statement (usually the chair's).
 Quotes: copy 1 to 3 consecutive sentences EXACTLY as written in a single speaker turn, character for
 character, without the timestamp or speaker name. No paraphrase, no ellipsis, no joined fragments.
 
-Write summaries, tasks and descriptions in plain English, one sentence, with the key numbers, using only
+Write summaries, tasks and descriptions in plain English, one sentence, with numbers written as digits
+("10 dealers", "$1.2 million", "June 1"), using only
 what is said in this transcript. Give each new fact a short ref (d1, a1, r1, ...). If a fact belongs to a
 different project from the list than the meeting's own, give that project's name. Call the tool once."""
 
@@ -107,7 +112,8 @@ READ_SCHEMA = {"type": "object", "required": ["segments", "decisions", "action_i
                  "properties": {"start": {"type": "string", "description": "HH:MM:SS"}, "title": STR}}},
     "decisions": {"type": "array", "items": {"type": "object", "required": ["ref", "summary", "status", "quote"],
                   "properties": {"ref": STR, "summary": STR, "status": {"enum": ["decided", "proposed"]},
-                                 "proposed_by": STR, "project": STR, "quote": QUOTE}}},
+                                 "proposed_by": STR, "project": STR, "measure": STR, "amount": {"type": "number"},
+                                 "on_date": STR, "quote": QUOTE}}},
     "action_items": {"type": "array", "items": {"type": "object", "required": ["ref", "owner", "task", "due", "quote"],
                      "properties": {"ref": STR, "owner": STR, "task": STR, "due": STR, "project": STR, "quote": QUOTE}}},
     "risks": {"type": "array", "items": {"type": "object", "required": ["ref", "description", "severity", "quote"],
@@ -186,7 +192,7 @@ def iso_date(s):
         return False
 
 
-def read_gate(body, people):
+def read_gate(body, people, measures=None):
     """Pass 1: quotes verbatim, people in the directory, real dates, references well formed."""
     def locate(q):
         q = (q or "").strip()
@@ -212,7 +218,7 @@ def read_gate(body, people):
                 elif key == "risks":
                     err = person(it.get("raised_by"), False)
                 else:
-                    err = person(it.get("proposed_by"), it.get("status") == "proposed")
+                    err = person(it.get("proposed_by"), it.get("status") == "proposed") or measure_error(it, measures or {})
                 if err:
                     errors.append((it, f"{key} {it.get('ref')}: {err}"))
                 else:
@@ -237,6 +243,18 @@ def read_gate(body, people):
         out["segments"] = [s for s in data.get("segments", []) if s.get("start") in starts]
         return out, errors
     return check
+
+
+def measure_error(it, measures):
+    """A decision's measure must be from kb.measures, with exactly one value of the right type."""
+    m = it.get("measure")
+    if not m:
+        return None if it.get("amount") is None and not it.get("on_date") else "amount/on_date given without a measure"
+    if m not in measures:
+        return f"unknown measure {m!r}; use one of {sorted(measures)} or leave it out"
+    if measures[m] == "date":
+        return None if iso_date(it.get("on_date")) and it.get("amount") is None else f"{m} needs on_date YYYY-MM-DD only"
+    return None if isinstance(it.get("amount"), (int, float)) and not it.get("on_date") else f"{m} needs a numeric amount only"
 
 
 def match_gate(ref_candidates, decision_candidates):
@@ -279,16 +297,17 @@ def resolve_project(cur, channel, name):
 
 
 CANDIDATES = """
-SELECT f.kind, f.id, f.text, m.title, m.held_on, f.status, p.name, f.due, f.embedding <=> %(v)s::vector AS dist
+SELECT f.kind, f.id, f.text, m.title, m.held_on, f.status, p.name, f.due, f.measure, coalesce(f.amount::text, f.on_date::text),
+       f.embedding <=> %(v)s::vector AS dist
 FROM (
     SELECT 'decision' AS kind, d.decision_id AS id, d.summary AS text, d.meeting_id, d.project_id, c.status,
-           NULL::text AS owner, NULL::date AS due, d.embedding
+           NULL::text AS owner, NULL::date AS due, d.measure, d.amount, d.on_date, d.embedding
       FROM kb.decisions d JOIN kb.decisions_current c USING (decision_id) WHERE c.is_current
     UNION ALL
-    SELECT 'action_item', a.action_id, a.task, a.meeting_id, a.project_id, c.status, c.owner_id, c.due, a.embedding
+    SELECT 'action_item', a.action_id, a.task, a.meeting_id, a.project_id, c.status, c.owner_id, c.due, NULL, NULL, NULL, a.embedding
       FROM kb.action_items a JOIN kb.action_items_current c USING (action_id) WHERE c.is_current
     UNION ALL
-    SELECT 'risk', r.risk_id, r.description, r.meeting_id, r.project_id, c.status, NULL, NULL, r.embedding
+    SELECT 'risk', r.risk_id, r.description, r.meeting_id, r.project_id, c.status, NULL, NULL, NULL, NULL, NULL, r.embedding
       FROM kb.risks r JOIN kb.risks_current c USING (risk_id) WHERE c.is_current
 ) f
 JOIN kb.meetings m ON m.meeting_id = f.meeting_id
@@ -309,15 +328,31 @@ def lookup(attendee_logins, kinds, projects, vector, statuses=None):
             cur = conn.cursor()
             cur.execute(CANDIDATES, {"v": vec(vector), "kinds": list(kinds), "projects": list(projects), "k": TOP_K,
                                      "statuses": statuses})
-            for kind, fid, text, title, held, status, owner, due, dist in cur.fetchall():
+            for kind, fid, text, title, held, status, owner, due, measure, value, dist in cur.fetchall():
                 if fid not in best or dist < best[fid]["dist"]:
                     best[fid] = {"kind": kind, "text": text, "meeting": f"{title} ({held})", "status": status,
-                                 "owner": owner, "due": str(due) if due else None, "dist": dist}
+                                 "owner": owner, "due": str(due) if due else None, "measure": measure,
+                                 "value": value, "dist": dist}
     return dict(sorted(best.items(), key=lambda kv: kv[1]["dist"])[:TOP_K])
 
 
+def lookup_measure(attendee_logins, projects, measure):
+    """Every current decision on the same measure that any attendee can see (exact match, not similarity)."""
+    out = {}
+    for login in attendee_logins:
+        with connect(login) as conn:
+            for fid, text, title, held, status, value in conn.execute("""
+                    SELECT c.decision_id, c.summary, m.title, m.held_on, c.status, coalesce(c.amount::text, c.on_date::text)
+                    FROM kb.decisions_current c JOIN kb.meetings m USING (meeting_id)
+                    WHERE c.is_current AND c.measure = %s AND c.project_id = ANY(%s)""", (measure, list(projects))):
+                out[fid] = {"kind": "decision", "text": text, "meeting": f"{title} ({held})", "status": status,
+                            "owner": None, "due": None, "measure": measure, "value": value, "dist": 0.0}
+    return out
+
+
 def describe(fid, c):
-    extra = (f", owner {c['owner']}, due {c['due']}" if c["owner"] else "")
+    extra = (f", owner {c['owner']}, due {c['due']}" if c["owner"] else "") + \
+            (f", {c['measure']} = {c['value']}" if c.get("measure") else "")
     return f"{fid} [{c['kind']}, {c['meeting']}, status {c['status']}{extra}] {c['text']}"
 
 
@@ -335,13 +370,17 @@ def extract_doc(model, run_dir, path, people):
         project_id, project_name = resolve_project(cur, meta.get("teams_channel"), meta["project"])
         cur.execute("SELECT project_id, name FROM kb.projects")
         all_projects = dict(cur.fetchall())
+        cur.execute("SELECT measure, unit, description FROM kb.measures ORDER BY measure")
+        measure_rows = cur.fetchall()
+    measures = {m: u for m, u, _ in measure_rows}
     directory = "\n".join(f"- {n}, {p['title']}" for n, p in people.items())
     header = (f"MEETING: {meta['title']}\nDATE: {meta['date']}\nPROJECT: {project_name}\n"
               f"ATTENDEES (from the invite): {'; '.join(attendees)}\n\nDIRECTORY (valid person names):\n{directory}\n\n"
-              f"PROJECTS: {', '.join(sorted(set(all_projects.values()) | {project_name}))}\n\n")
+              f"PROJECTS: {', '.join(sorted(set(all_projects.values()) | {project_name}))}\n\n"
+              "MEASURES (name, unit: meaning):\n" + "\n".join(f"- {m}, {u}: {d}" for m, u, d in measure_rows) + "\n\n")
 
     # 1. Read: transcript only.
-    read, rejected = ask(model, READ, header + f"TRANSCRIPT:\n{body}", READ_SCHEMA, f"{doc} read", read_gate(body, people))
+    read, rejected = ask(model, READ, header + f"TRANSCRIPT:\n{body}", READ_SCHEMA, f"{doc} read", read_gate(body, people, measures))
 
     facts, ref_to_id = [], {}
     for key, kind, prefix in (("decisions", "decision", "DE"), ("action_items", "action_item", "A"), ("risks", "risk", "R")):
@@ -366,6 +405,8 @@ def extract_doc(model, run_dir, path, people):
                                   VERB_STATUSES.get(r["verb"]))
         for d, v in zip(new_decisions, vectors[len(refs):]):
             dec_cands[d["id"]] = lookup(logins, {"decision"}, projects, v)
+            if d.get("measure"):
+                dec_cands[d["id"]].update(lookup_measure(logins, projects, d["measure"]))
     if any(ref_cands.values()) or any(dec_cands.values()):
         lines = []
         for n, r in enumerate(refs):
@@ -396,6 +437,21 @@ def extract_doc(model, run_dir, path, people):
                             "about": r["about"], "quote": r["quote"], "quote_start": r["quote_start"],
                             "quote_end": r["quote_end"], "flags": flags})
             covered.add((frm, t))
+    for d in new_decisions:  # rule in code: same measure, different value, still current for an attendee
+        if not d.get("measure"):
+            continue
+        mine = str(d.get("amount") if d.get("amount") is not None else d.get("on_date"))
+        for t, c in dec_cands.get(d["id"], {}).items():
+            same = c["measure"] == d["measure"]
+            if same and t not in match["conflicts"].get(d["id"], []) and (d["id"], t) not in covered:
+                try:
+                    equal = float(c["value"]) == float(mine)
+                except (TypeError, ValueError):
+                    equal = c["value"] == mine
+                if not equal:
+                    match["conflicts"].setdefault(d["id"], []).append(t)
+                else:
+                    covered.add((d["id"], t))  # same value: a restatement, not a conflict
     for did, targets in match["conflicts"].items():
         d = by_id[did]
         for t in targets:

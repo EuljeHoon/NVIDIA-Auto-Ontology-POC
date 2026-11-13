@@ -19,6 +19,11 @@ COMMENT ON COLUMN kb.people.title IS 'Job title, e.g. Senior Director, Global Da
 COMMENT ON COLUMN kb.people.level IS 'Level of the person. Joins kb.levels.level.';
 COMMENT ON COLUMN kb.people.aliases IS 'Other names the person goes by (first name, role), lower case.';
 
+COMMENT ON TABLE kb.measures IS 'Quantities leaders ask about, such as pilot size, launch date, year-one cost and budget cap. A decision that sets one stores its value in decisions_current.amount or on_date. Use this for how many, when and how much questions.';
+COMMENT ON COLUMN kb.measures.measure IS 'Measure name, e.g. pilot_dealers, launch_date, year_one_cost, year_one_budget_cap.';
+COMMENT ON COLUMN kb.measures.unit IS 'count, usd, date, percent, hours or days.';
+COMMENT ON COLUMN kb.measures.description IS 'What the measure means.';
+
 COMMENT ON TABLE kb.projects IS 'Projects the meetings and facts belong to, e.g. Service.AI. Filter on project name for questions about a project.';
 COMMENT ON COLUMN kb.projects.project_id IS 'Project id, e.g. PR1.';
 COMMENT ON COLUMN kb.projects.name IS 'Project name, e.g. Service.AI.';
@@ -55,6 +60,9 @@ COMMENT ON COLUMN kb.decisions_current.meeting_id IS 'Meeting where it was first
 COMMENT ON COLUMN kb.decisions_current.project_id IS 'Project it belongs to. Joins kb.projects.project_id.';
 COMMENT ON COLUMN kb.decisions_current.summary IS 'The decision in plain words, including any numbers, dates and dollar amounts. Show this to describe a decision.';
 COMMENT ON COLUMN kb.decisions_current.proposed_by IS 'Person who proposed it, if a proposal. Joins kb.people.person_id.';
+COMMENT ON COLUMN kb.decisions_current.measure IS 'The quantity this decision sets, if any (e.g. pilot_dealers). Joins kb.measures.measure. For "how many dealers" filter measure = ''pilot_dealers'' AND is_current and read amount.';
+COMMENT ON COLUMN kb.decisions_current.amount IS 'The value this decision sets for its measure (a count, dollars, percent or days). Read it directly; never sum or count rows to get it.';
+COMMENT ON COLUMN kb.decisions_current.on_date IS 'The date this decision sets, for date measures such as launch_date.';
 COMMENT ON COLUMN kb.decisions_current.status IS 'Status today: proposed (an idea), decided, approved (a proposal a later decision approved), superseded (replaced by a later decision), withdrawn or deferred.';
 COMMENT ON COLUMN kb.decisions_current.is_current IS 'True when the decision still stands (proposed, decided or deferred). Filter on this for "what is the plan now".';
 COMMENT ON COLUMN kb.decisions_current.status_changed_in IS 'Meeting where the status last changed, if it changed. Joins kb.meetings.meeting_id.';
