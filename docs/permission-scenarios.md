@@ -2,7 +2,7 @@
 
 Three questions that need joins across several tables. Ask each in the Auto-Ontology UI (http://localhost:3000) as different people and compare with the tables below. Each question's SQL runs as the signed-in person's own Postgres login, so row-level security decides which rows come back. The SQL Auto-Ontology writes can differ from the reference SQL, but the rows should match.
 
-**Starting state:** D1–D4 loaded (`task demo:upto4`). The tables describe what the scenario predicts; exact ids depend on the extraction run, so check them against `task ask AS=P#` output.
+**Starting state:** D1–D4 loaded (`task demo:upto4`). The D1–D4 tables were checked by running the reference SQL as each login (Nov 13 load). The "After D5" notes are predictions.
 
 **Rule:** you see a meeting if you attended it or someone at your level did. Changes need both the changing meeting and the changed fact to be visible.
 
@@ -106,6 +106,35 @@ ORDER BY m.held_on;
 | Build Service.AI (Ana), 10-dealer pilot (Luis), build on Bedrock (Ana) | D4 approval and plan | | ✓ | | |
 
 What to look for: **only Luis sees these links.** He's the only one who can see both D1 (the proposals) and D4 (the approval). Ana proposed two of the ideas but can't see D4. Elena made the approval but can't see D1, so for her the D4 decisions are simply decisions.
+
+---
+
+## Q4. Open risks and who raised them
+
+> What risks are open for Service.AI, who raised each one, and in which meeting?
+
+<details><summary>Reference SQL</summary>
+
+```sql
+SELECT r.description, r.severity, p.name AS raised_by, m.title AS meeting, m.held_on
+FROM kb.risks_current r
+JOIN kb.people p ON p.person_id = r.raised_by
+JOIN kb.meetings m ON m.meeting_id = r.meeting_id
+JOIN kb.projects pr ON pr.project_id = r.project_id
+WHERE pr.name = 'Service.AI' AND r.is_current
+ORDER BY m.held_on;
+```
+</details>
+
+| Risk (raised by, meeting) | Ana | Luis | Elena | Karen |
+|---|:-:|:-:|:-:|:-:|
+| Wrong torque or pressure value (Ana, D1); techs distrust it after the parts chatbot (Tomás, D1) | ✓ | ✓ | | |
+| Support calls rise during the pilot first (David, D2) | | ✓ | ✓ | |
+| Same risk, as Elena reported it to the CEO (David, D3) | | | ✓ | ✓ |
+| Usage cost grows faster than planned (Marcus, D3) | | | ✓ | ✓ |
+| Hiring delays push June 1 (Luis, D4) | | ✓ | ✓ | |
+
+What to look for: **Karen knows David's risk only because Elena carried it into D3.** Elena sees both versions, linked by `reaffirms`. Karen sees only the D3 one.
 
 ---
 

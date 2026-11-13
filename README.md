@@ -196,6 +196,8 @@ What needs work:
 
 ### Demo 1: what each person knows (D1 to D4)
 
+Step-by-step script with what to say and the Auto-Ontology questions to ask: `docs/demo-script.md`.
+
 ```bash
 task creds           # if AWS SSO has expired
 task demo:upto4      # wipe, extract+ingest D1-D4 in order, refresh Auto-Ontology, compare four people

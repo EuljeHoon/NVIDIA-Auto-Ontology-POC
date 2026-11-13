@@ -179,7 +179,7 @@ tasks:
       - task: reset
       - task: load
         vars: {DOCS: 'D1,D2,D3,D4', RUN: '{{.RUN}}'}
-      - task: ao:refresh
+      - task: ao:rebuild        # after a wipe, a plain refresh can compile 0 tables
       - task: compare
 
   demo:d5:
