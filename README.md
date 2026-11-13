@@ -138,7 +138,7 @@ Ingestion writes one document as the insert-only login `ingest_writer`, in one t
 
 **Threads.** `kb.decision_threads` follows visible `approves` and `replaces` links back to the earliest decision, so the D1 proposal, the D4 decision and the D5 decision share one `thread_id` for Luis. For Ana, who can't see D4, the D1 proposal and the D5 decision form the thread.
 
-**Tests**, all on throwaway databases: `uv run python poc/test_db.py` (61 access checks on the D1–D5 story), `poc/test_pipeline.py` (ingest, auto-approval, flags and candidate visibility, with fake embeddings), `poc/test_extract.py` (the gates, no database or model).
+**Tests**, all on throwaway databases: `uv run python poc/test_db.py` (66 access checks on the D1–D5 story), `poc/test_pipeline.py` (ingest, auto-approval, flags and candidate visibility, with fake embeddings), `poc/test_extract.py` (the gates, no database or model).
 
 ### 4. How Auto-Ontology connects (`ao/`)
 
