@@ -1,4 +1,4 @@
-# Leadership meeting PoC: transcripts to facts, with clearance levels
+# Leadership meeting PoC: transcripts to facts, with a reporting-line access model
 
 ## What this is
 
@@ -6,171 +6,169 @@ Leaders ask questions like "how many dealers are in the pilot?" or "what are Lui
 
 - **Cite the source.** Every fact keeps the verbatim quote it came from, with speaker, meeting and time.
 - **Be complete.** Facts are database rows, so "all decisions about X" is a query, not a text search.
-- **Respect clearance.** Each person sees only what their level, or their attendance, allows. Postgres enforces this; the LLM is never trusted with it.
-- **Follow change over time.** When a later meeting changes, withdraws or completes something, that is added as a new event. Nothing is overwritten, so you can see what changed and when.
+- **Know only what reached you.** You see a meeting if you attended it or someone at your level did. Seniority alone gives nothing: the CEO knows a project only from meetings a CEO was in. Postgres enforces this; the LLM is never trusted with it.
+- **Follow change over time.** When a later meeting approves, replaces, withdraws or completes something, that is added as a new event. Nothing is overwritten, and your current picture changes only when you can see the meeting that changed it.
 
 Everything is fictional. `PROVENANCE.md` explains what is synthetic and what is generated.
 
 ## Scenario: Service.AI, from idea to implementation
 
-Service.AI is an assistant that answers Bobcat dealer technicians' repair questions from service manuals. Five short meetings (about 10 minutes each) follow it up and down the hierarchy. The levels are nested: **director < senior director < VP < CEO**. Details and the expected facts are in `docs/scenario.md`.
+Service.AI is an assistant that answers Bobcat dealer technicians' repair questions from service manuals. Five short meetings (about 10 minutes each) follow it up the hierarchy and back down. Details and the expected facts are in `docs/scenario.md`.
 
-| Doc | Date | Level | Who | What happens |
+| Doc | Date | Who | Visible to | What happens |
 |---|---|---|---|---|
-| D1 | Feb 10 | director | Luis (senior director), Ana, Tomás | The idea. Proposals only: build Service.AI, a 10-dealer pilot, build on Bedrock, voice input. |
-| D2 | Feb 24 | senior director | Elena (VP), Luis, David | The pitch: faster diagnosis, warranty savings, fewer support calls. Elena sponsors it. |
-| D3 | Mar 10 | CEO | Karen (CEO), Marcus (CFO, VP level; sees D3 because he attended), Elena | The money: a year-one budget cap, don't buy the vendor tool, an ROI check after launch. |
-| D4 | Mar 17 | VP | Elena, Luis | The approval comes back down: 10 dealers, June 1, Bedrock, a $1.2M working budget. |
-| D5 | Jun 16 | director | Luis, Ana, Tomás | Three months later: 20 dealers, launch moves to July 15, cost rises to $1.45M, voice input dropped. |
+| D1 | Feb 10 | Luis Moreno (Senior Director, Global Data Science), Ana Costa (Director, GDS ML Platform), Tomás Rivera (Director, Technical Support) | directors, senior directors | The idea. Proposals only: build Service.AI, a 10-dealer pilot, build on Bedrock, voice input. |
+| D2 | Feb 24 | Elena Park (VP, AI Transformation Office), Luis, David Okafor (VP Aftermarket & Service) | senior directors, VPs | The pitch: faster diagnosis, warranty savings. Elena sponsors it. |
+| D3 | Mar 10 | Karen Holt (Chief Executive Officer), Marcus Webb (Chief Financial Officer), Elena | VPs, the CEO | The money: a $1.5M year-one cap, don't buy the vendor tool, an ROI check after launch. |
+| D4 | Mar 17 | Elena, Luis | senior directors, VPs | The approval comes back down: 10 dealers, June 1, Bedrock, a $1.2M working budget. |
+| D5 | Jun 16 | Luis, Ana, Tomás | directors, senior directors | Three months later: 20 dealers, launch moves to July 15, cost rises to $1.45M, voice input dropped. |
 
-Each transcript has a header written by the uploader (title, date, level, project, attendees from the invite), then timestamped speaker turns.
+Each transcript has a header written by the uploader: title, date, Teams channel, project, attendees from the invite, and the lowest attendee's level (a label; access comes from attendance). Then timestamped speaker turns.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-    T["Transcript D#<br/>header: level, project, attendees<br/>+ timestamped speaker turns"]
+    T["Transcript D#<br/>header: channel, project, attendees<br/>+ timestamped speaker turns"]
 
     subgraph S1["1. Extraction: poc/extract.py"]
         direction TB
-        CTX["Earlier facts from the same run<br/>(open ones, at or below this level)"]
-        M["Claude Sonnet 5.5 on Bedrock<br/>reads the WHOLE transcript once"]
-        UP["One small extra call per higher level<br/>(only changes/links to that level's facts)"]
-        G{"Quote gate in code<br/>exact quote? known person?<br/>real date? real fact id?"}
+        P1["Pass 1, Sonnet 5.5: reads ONLY the transcript<br/>new facts (one subject each)<br/>+ references to earlier work, with a verb"]
+        LK["Candidate lookup in Postgres<br/>same project, current, pgvector similarity<br/>run as EACH ATTENDEE'S login (RLS)"]
+        P2["Pass 2, Sonnet 5.5: picks candidate ids<br/>confident? contradicts a current decision?"]
+        G{"Gates in code<br/>exact quote, known person, real date,<br/>ids only from the candidate list"}
         RUN["extraction/runs/RUN/D#.json"]
-        CTX --> M --> UP --> G
-        G -- "fails: retry once, then drop" --> M
-        G -- "passes" --> RUN
+        P1 --> LK --> P2 --> G --> RUN
     end
 
     subgraph S2["2. Ingestion: poc/ingest.py"]
         direction TB
-        I["login ingest_writer<br/>one transaction per meeting"]
-        NEW["New facts → tables directly"]
-        CARD["Changes to earlier facts<br/>→ review cards (not written yet)"]
-        UI{"poc/review_app.py<br/>a person approves or rejects"}
+        I["login ingest_writer, one transaction<br/>project by channel, then name similarity"]
+        NEW["New facts + embeddings → tables"]
+        CARD{"One card per change<br/>flagged? vague, unsure,<br/>conflict, changed later"}
+        AUTO["No: applied now<br/>provenance auto_rule"]
+        WAIT["Yes: waits for a person<br/>poc/review_app.py"]
         I --> NEW
-        I --> CARD --> UI
+        I --> CARD
+        CARD --> AUTO
+        CARD --> WAIT
     end
 
     subgraph DB["Facts Postgres: leadership-pg"]
         direction TB
-        KB["meetings, attendance, documents, chunks,<br/>decisions, action_items, risks, topics"]
-        EV["fact_events, fact_links<br/>(append-only history)"]
-        RLS{{"Row-level security:<br/>your level OR you attended"}}
+        KB["projects, meetings, attendance, documents,<br/>chunks, decisions, action_items, risks"]
+        EV["fact_events, fact_links<br/>(append-only; undo = revoked_at)"]
+        RLS{"Row-level security:<br/>you or someone at your level attended"}
     end
 
     subgraph S3["3. Auto-Ontology: ao/"]
         direction TB
         AO["Auto-Ontology (submodule)<br/>catalog + compile"]
-        LL["LiteLLM → Bedrock<br/>GPT-6.1 / 5.6 Terra, Cohere"]
         UIAO["Its UI on :3000<br/>terms, joins, chat"]
-        AO --> LL
         AO --> UIAO
     end
 
     ASK["poc/demo_questions.py --as P#<br/>answers as that person's login"]
 
-    T --> M
+    T --> P1
+    DB -. "earlier facts,<br/>through attendees' logins" .-> LK
     RUN --> I
     NEW --> KB
-    UI -- "approved" --> EV
+    AUTO --> EV
+    WAIT -- "approved" --> EV
     KB --> RLS --> ASK
     EV --> RLS
-    KB -- "catalog: login ao_catalog<br/>director rows only,<br/>no quotes or transcripts" --> AO
+    KB -- "catalog: login ao_catalog<br/>director level, no quotes" --> AO
     RLS -- "chat: the signed-in<br/>person's own login" --> UIAO
 ```
 
 ## How it works
 
-### 1. Reading the transcript and Sonnet 5.5's output (`poc/extract.py`)
+### 1. Extraction (`poc/extract.py`)
 
-1. **Read the file.** The header gives the meeting's level, date and attendees. The body is kept whole. It is never split for the model, so nothing is cut mid-conversation.
-2. **Collect earlier context.** The script reads the earlier documents' results from the same run folder. It keeps facts that are still open (not done, replaced or withdrawn) and at or below this meeting's level. Each becomes one line, for example `D1-A2 [action_item, Feb 10, open] Ana Costa: rough year-one cost estimate (due 2026-02-20)`.
-3. **Main call.** Sonnet 5.5 gets the instructions, the list of valid names, the known topics, the earlier facts and the whole transcript. It must answer through a tool with a fixed structure, so the output is always JSON with these lists:
+Extraction reads one transcript and the database. It never reads earlier run files. Each document must be ingested before the next one is extracted.
+
+1. **Project.** The header's Teams channel is looked up in `kb.projects`. If there's no channel or no match, the project name is compared with project names and aliases (`pg_trgm` similarity). An unknown name becomes a new project at ingest.
+2. **Pass 1: the transcript alone.** Sonnet 5.5 gets the instructions, the people directory, the project names and the whole transcript, and nothing from earlier meetings. It returns, through a fixed tool schema:
 
    | List | What one item holds | Example from D5 |
    |---|---|---|
-   | `decisions` | summary, `decided` or `proposed`, proposer, topic, quote | "Pilot expands from 10 to 20 dealers" |
-   | `action_items` | owner, task, due date, topic, quote | Ana: Bedrock guardrails, 2026-07-01 |
-   | `risks` | description, severity, raised by, mitigation, quote | Ana: usage cost per conversation, medium |
-   | `changes` | earlier fact id, what changes (status or due date), reason, quote | `D1-DE4` status → `scrapped` (voice input) |
-   | `links` | new fact, relation (`revises`, `adopts`, `confirms`, `follows_up`), earlier fact, quote | new 20-dealer decision *revises* `D1-DE2` |
+   | `decisions` | one subject each: summary, `decided` or `proposed`, proposer, quote | "Pilot goes from 10 to 20 dealers" |
+   | `action_items` | owner, task, due date, quote | Ana: Bedrock guardrails, 2026-07-01 |
+   | `risks` | description, severity, raised by, mitigation, quote | Ana: cost per conversation, medium |
+   | `references` | a statement acting on something earlier: a verb, what it's about, the new fact it comes from, `vague`, quote | `replaces` "the agreed pilot of ten dealers", from the 20-dealer decision |
    | `segments` | timestamp where an agenda topic starts, title | `00:01:55` "What changed" |
 
-   Every item's quote must be copied exactly from one speaker turn.
-4. **Higher-level passes.** If there are open facts at levels above this meeting, one small call per such level sees only those facts and returns only changes and links touching them. Their results are stamped at that higher level. For example, D5 is director level, but its 20-dealer decision also replaces the VP-level D4 approval. That link is found in the VP pass and stamped VP, so a director never sees the VP fact through it.
-5. **Quote gate.** Code, not the model, checks:
-   - every quote appears exactly in the transcript; its character position is stored
-   - owners and proposers are in the directory, and dates are real `YYYY-MM-DD` values
-   - every change or link points to a fact that exists, and the change makes sense for it (a task can be "done", not "revised")
+   Because this model never sees an earlier fact, a summary can't repeat something the audience isn't cleared for.
+3. **Candidates from Postgres.** Each reference, and each new decision, is embedded (Cohere embed v4). For each attendee, the script connects as **that attendee's own login** and asks for the closest current facts in the same project (`pgvector`). Row-level security limits each answer to what that person can see. The union, top 5, is the candidate list. Nothing outside what someone in the room could see is ever a candidate.
+4. **Pass 2: match by id.** A small call sees each reference with its candidates and returns ids only: which candidates it acts on, whether it's confident, and which current decisions a new decision contradicts without saying so.
+5. **Gates in code.** Quotes must appear exactly in the transcript (position stored), people must be in the directory, dates must be real, verbs must fit the kind of fact, and pass-2 ids must come from that item's candidate list. A failing item goes back to the model once, then is dropped and listed under `rejected`. References with no match go to `unmatched_references`.
+6. **Saved output.** `extraction/runs/RUN/D#.json` (facts, changes with flags, provenance: model, prompt hash, git commit, transcript hash) and `raw.jsonl` (every model call).
 
-   A failed item goes back to the model once, with the error. If it still fails, it's dropped and listed under `rejected`. An item the model leaves out of its retry is dropped without being listed; `raw.jsonl` still has both answers.
-6. **Rules in code.** If a decision revises or adopts an earlier one, the earlier one also gets the status `revised`. Each change takes the strictest level of everything it touches.
-7. **Saved output.** `extraction/runs/RUN/D#.json` holds the facts, changes, links, segments and rejected items, plus provenance (model, prompt hash, git commit, transcript hash). Every raw model call is in `raw.jsonl`.
+**Verbs** and their effect on the earlier fact: `approves` (proposal → approved), `replaces` (→ superseded), `reaffirms` (none), `rejects` (decision → withdrawn, task → dropped), `defers` (→ deferred), `continues` (none), `resolves` (risk → closed), `completes` (task → done), `reschedules` (due date), `reassigns` (owner).
 
 ### 2. Ingestion (`poc/ingest.py`) and review (`poc/review_app.py`)
 
-Ingestion makes no model calls. It loads one saved document into Postgres as the insert-only login `ingest_writer`, in a single transaction.
+Ingestion writes one document as the insert-only login `ingest_writer`, in one transaction. Its only Bedrock call is the batch of fact embeddings.
 
-1. **The meeting.** One row in `meetings`, one row per invitee in `attendance`, the whole transcript in `documents`, and search `chunks`. Chunks follow the model's segments, start and end on speaker turns, overlap by one turn, and record their character range.
-2. **New facts go straight in** as rows in `decisions`, `action_items` and `risks`. Each row keeps its quote and position, its level, the run id and `provenance = llm_extracted`. A new topic name creates a row in `topics`.
-3. **Changes to earlier facts become review cards**, not table changes. A card holds a plain-sentence headline, the new quote and the earlier quote side by side, the model's reason, who can see the card, and the exact rows it would write.
-4. **A person reviews the card** in the browser, as their own Postgres login, so they only see cards they're cleared for.
-   - **Approve:** writes one row to `fact_events` (status or due date) or `fact_links`, with `provenance = reviewer`. The original fact row is never edited. The `*_current` views show the newest change.
-   - **Keep both as separate decisions:** nothing is linked; both stay active.
-   - **Reject:** nothing is written; the reviewer's name and note are kept.
+1. **The meeting.** One row in `meetings` (with project and channel), one per invitee in `attendance` (with their level), the whole transcript in `documents`, and search `chunks` cut on speaker turns along the model's segments.
+2. **New facts** go into `decisions`, `action_items` and `risks`, each with its quote and position, project, embedding, run id and `provenance = llm_extracted`.
+3. **Each change to an earlier fact becomes a card.** A card is visible to people who can see both the meeting and the earlier fact.
+   - **Not flagged:** applied at once as rows in `fact_events` (status, due date, owner) and `fact_links`, with `provenance = auto_rule`. The card shows in the review page's **Applied automatically** tab.
+   - **Flagged** (`vague`, `unsure_match`, `conflict`, or `changed_later` when a later meeting already changed the fact): nothing is written. It waits under **Waiting for you**.
+4. **Review** runs as the reviewer's own Postgres login (Luis, Elena or Karen).
+   - **Approve** writes the rows with `provenance = reviewer`. **Keep both** (for `replaces`) and **Reject** write nothing; the name and note are kept.
+   - **Undo** (on an automatic or approved change) calls `review.undo_card`, which sets `revoked_at` and `revoked_by` on the card's rows. Nothing is deleted, and the views ignore revoked rows.
 
-   Postgres stops a reviewer from editing what a card writes, signing as someone else, or answering a card twice.
+   Postgres stops a reviewer from editing what a card writes, signing as someone else, answering a card twice, or touching a card about a meeting or fact they can't see.
 
-`--baseline` approves a document's cards automatically as `baseline-setup`. It exists only to load history quickly; those rows keep `provenance = llm_extracted`.
+### 3. Tables and access (`db/`, `poc/db_setup.sh`)
 
-### 3. How the tables are created (`db/`, `poc/db_setup.sh`)
-
-`./poc/db_setup.sh` starts Postgres 17 with pgvector in Finch (port 55432 on localhost) and runs five SQL files in order:
+`./poc/db_setup.sh` starts Postgres 17 with pgvector in Finch (port 55432 on localhost) and runs five SQL files:
 
 | File | Creates |
 |---|---|
-| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), `svc_director` (a director-level login with no attendance, for the access tests), `ingest_writer`, `ao_catalog`, and the owner role that owns every table. Passwords come from `.env`, generated on first run. |
-| `01_schema.sql` | Tables: `levels`, `people`, `meetings`, `attendance`, `documents`, `chunks`, `topics`, `runs`, `decisions`, `action_items`, `risks`, `fact_events`, `fact_links`, plus `review.runs` and `review.cards`. Every fact row has a quote, a level, a run id and a provenance. |
-| `02_access.sql` | The access rule as one function: a row is visible if its level is at or below yours, or you attended its meeting (up to that meeting's level). Row-level security on every table, the `*_current` views, the change history views (`decision_changes`, `action_item_changes`, `risk_changes`, `fact_relations`, without quotes), and grants: no login can delete; `ao_catalog` gets only structural columns. |
-| `03_people.sql` | The nine people and their levels, standing in for an HR directory. Karen is the only CEO. |
-| `04_catalog.sql` | Descriptions of every table and column Auto-Ontology catalogs, as `COMMENT ON`. A comment ending in "Joins kb.table.column." declares a join, because views have no foreign keys. |
+| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), `svc_director` (director level, no attendance, for tests), `ingest_writer`, `ao_catalog`, and the owner role. Passwords come from `.env`, generated on first run. |
+| `01_schema.sql` | `levels`, `people`, `projects`, `meetings`, `attendance`, `documents`, `chunks`, `runs`, `decisions`, `action_items`, `risks`, `fact_events`, `fact_links`, `review.runs`, `review.cards`. |
+| `02_access.sql` | The access rule (`kb.can_see_meeting`: you or someone at your level attended), row-level security on every table, both-ends rules for changes, links and cards, `review.undo_card`, the `*_current` views (with `is_current`), the history views, `decision_threads`, and grants: no login can delete; `ao_catalog` gets only structural columns. |
+| `03_people.sql` | The nine people and their levels, standing in for an HR directory. |
+| `04_catalog.sql` | Descriptions of every table and column Auto-Ontology catalogs. A comment ending in "Joins kb.table.column." declares a join. |
 
-`./poc/db_setup.sh --recreate` drops the database and rebuilds it empty, with only the people loaded. `uv run python poc/test_db.py` runs 44 access tests on a throwaway copy. `uv run python poc/test_extract.py` tests the quote gate, with no model or database calls.
+**Threads.** `kb.decision_threads` follows visible `approves` and `replaces` links back to the earliest decision, so the D1 proposal, the D4 decision and the D5 decision share one `thread_id` for Luis. For Ana, who can't see D4, the D1 proposal and the D5 decision form the thread.
+
+**Tests**, all on throwaway databases: `uv run python poc/test_db.py` (61 access checks on the D1–D5 story), `poc/test_pipeline.py` (ingest, auto-approval, flags and candidate visibility, with fake embeddings), `poc/test_extract.py` (the gates, no database or model).
 
 ### 4. How Auto-Ontology connects (`ao/`)
 
 Auto-Ontology builds a description of what our tables mean and how they join. It never reads transcripts.
 
 1. **Running it.** `./ao/up.sh` starts it in Finch from the git submodule `ao/auto-ontology` (upstream commit c4495670; its code is not edited, see step 5). That brings up its backend, catalog ingestion service, web UI, its own Postgres, and a LiteLLM proxy that sends its model calls to Bedrock (GPT-6.1 Terra, GPT-5.6 Terra, Cohere embed and rerank). Everything listens only on localhost.
-2. **The catalog connection.** It catalogs our database with the `ao_catalog` login. That login sees only director-level rows and only structural columns, never quotes, transcript text or chunks. Higher-level facts are invisible to it by design.
-3. **Catalog ingest** (at startup, daily, or `task ao:refresh`): lists the 13 tables and views it can see (reference tables, the `*_current` views, the change history views), profiles the columns, samples values, and embeds them. A wrapper hook (`ao/wrapper/catalog_hints.py`) adds our descriptions from `db/04_catalog.sql` and the joins: real foreign keys from `pg_constraint` (upstream reads `information_schema`, which hides them from `ao_catalog`) plus the joins declared in view column comments.
-4. **Compile** (`task ao:refresh`, or `task ao:rebuild` from scratch): the model names a business term for each table ("Current Decision", "Decision Change", "Leadership Meeting", …), writes descriptions, maps columns, and turns the joins into the join paths chat uses. The hook keeps declared joins that look empty to `ao_catalog` (most changes are above director level).
+2. **The catalog connection.** It catalogs our database with the `ao_catalog` login. That login is director level with no attendance, so it sees the meetings a director attended (D1 and D5), and only structural columns: never quotes, transcript text, chunks or embeddings.
+3. **Catalog ingest** (at startup, daily, or `task ao:refresh`): lists the tables and views it can see (reference tables, projects, the `*_current` views, the change history views, `decision_threads`), profiles the columns, samples values, and embeds them. A wrapper hook (`ao/wrapper/catalog_hints.py`) adds our descriptions from `db/04_catalog.sql` and the joins: real foreign keys from `pg_constraint` (upstream reads `information_schema`, which hides them from `ao_catalog`) plus the joins declared in view column comments.
+4. **Compile** (`task ao:refresh`, or `task ao:rebuild` from scratch): the model names a business term for each table ("Current Decision", "Decision Change", "Leadership Meeting", …), writes descriptions, maps columns, and turns the joins into the join paths chat uses. The hook keeps declared joins that look empty to `ao_catalog` (most changes happen in meetings no director attended).
 5. **Chat runs as the person asking.** Its chat writes SQL from the catalog, then runs it as the signed-in person's own Postgres login (Karen → `u_p1`, Ana → `u_p8`), so our row-level security decides every answer, the same rule `demo_questions.py` shows. A small startup wrapper in `ao/wrapper/` does this without editing Auto-Ontology's files. It reuses the hook Auto-Ontology has for running Databricks queries as the signed-in user, maps the account's email to a login, opens that login read-only, and refuses any account with no mapping (including the admin). The backend port 3001 is not published, so only the signed-in UI can reach it.
 6. **What you see in its UI** (http://localhost:3000): the terms, their columns and joins, and the chat. Sign in as a person with `ao/.users.env` (created by `./ao/add_users.sh`: Karen, Elena, Luis, Ana); the admin login in `ao/.env` can manage the ontology but not chat.
 
-The catalog stays at director level on purpose. Tables, columns and joins are the same at every level, and the catalog's sample values are shown to every user and given to the model, so a higher-level catalog would leak.
+The catalog stays at director level on purpose. Tables, columns and joins are the same for everyone, and the catalog's sample values are shown to every user and given to the model, so a catalog that saw more meetings would leak.
 
-## Scalability: an honest review
 
-What holds up as the number of meetings grows:
+## Scalability
 
-- **Postgres is fine.** Thousands of meetings and tens of thousands of facts are small for Postgres. Inserts are append-only and per meeting.
-- **Auto-Ontology scales with the number of tables, not meetings.** Its compile cost stays about the same whether there are 5 meetings or 5,000.
-- **Ingestion makes no model calls**, so its cost is flat.
+What holds up as meetings grow:
 
-What breaks or needs work:
+- **Extraction cost is flat.** Pass 1 sees one transcript. Pass 2 sees about 5 candidates per reference, found by an indexed vector search. History no longer goes into the prompt.
+- **Postgres is fine** at thousands of meetings and tens of thousands of facts. Writes are append-only and per meeting.
+- **Auto-Ontology scales with the number of tables**, not meetings.
+- **Review load is only the flagged changes.** Clear ones are applied and can be undone.
 
-1. **Extraction context grows with history. This is the biggest problem.** Each new meeting's prompt includes every still-open earlier fact. With hundreds of meetings that becomes thousands of lines per call: slower, more expensive, and worse at picking the right fact. The fix we agreed on, **not built yet**: pass 1 reads only the new transcript and extracts its facts plus references to earlier work; a lookup in Postgres (by project, owner and embedding similarity) finds the few earlier facts each reference could mean; pass 2 is one small call that matches them. Cost per meeting then stays flat.
-2. **Extraction reads earlier results from files, not the database.** A reviewer's reject or "keep separate" doesn't affect the next extraction. The two-pass fix would read reviewed state from Postgres instead.
-3. **People are the bottleneck.** A busy meeting produces 10–15 review cards. Links are the least accurate output (about half correct in earlier runs), so many cards are noise. At scale this needs better precision, card batching, or auto-approval of low-risk cards (a task reported done by its owner, for example).
-4. **Topics are free text.** Every model run can invent new topic names, so topics multiply and "everything about X" gets weaker. They need a fixed list or a merge step.
-5. **Access rules are per row.** The visibility check runs for every row read. It is fine at this size. With much more data it needs indexes on attendance and fact ids, and it should be load-tested. It also only supports nested levels; departments or deal teams would need a new policy.
-6. **Search is keyword only.** Chunks have no embeddings yet.
-7. **Auto-Ontology's chat trusts its own sign-in.** Answers are per person, but Auto-Ontology decides who you are, all person logins share one password in this PoC, its admins can read stored conversations, and chat answers carry no verbatim quotes (the catalog has no quote columns). The wrapper depends on two upstream function names; it stops the backend if they disappear, and the log line `chat SQL for … runs as Postgres login …` confirms it on each question.
-8. **Real transcripts are messier.** Speech-to-text errors and wrong speaker labels will make exact-quote matching fail more often. The transcripts here were written by an LLM, so current accuracy is likely optimistic.
-9. **It runs on one laptop.** Finch, local ports and SSO credentials that expire about every 8 hours (`./ao/up.sh --creds`). A shared deployment needs a server, real sign-in for the review page, and managed credentials.
+What needs work:
+
+1. **Auto-approval accuracy is the new limit.** Errors no longer pile up as cards; they become wrong facts until someone undoes them. The audit tab needs regular spot-checks, weighted toward `replaces` and `rejects`, and link accuracy needs measuring against a labelled set before relying on it.
+2. **Access checks are per row.** Every row read checks attendance. Indexes on attendance exist; load-test before large volumes. The rule is "you or your level attended"; departments or deal teams would need a new policy.
+3. **Teams metadata.** Projects rely on channels. Meetings outside a channel fall back to name similarity, and one channel can hold several projects. Transcript access for private-channel meetings needs to be confirmed with the Teams admin.
+4. **Auto-Ontology's chat trusts its own sign-in.** Answers are per person, but all person logins share one password in this PoC, its admins can read stored conversations, and chat answers carry no quotes.
+5. **Real transcripts are messier.** Speech-to-text errors will make exact-quote matching fail more often. These transcripts were written by an LLM, so accuracy here is likely optimistic.
+6. **It runs on one laptop**, with SSO credentials that expire about every 8 hours (`task creds`).
 
 ## Short commands
 
@@ -181,9 +179,9 @@ What breaks or needs work:
 | `task up` / `task down` | Start or stop every container. Data and accounts are kept. |
 | `task creds` | Refresh the AWS SSO credentials (about every 8 hours). |
 | `task status` | Running containers, loaded documents, pending review cards. |
-| `task load DOCS=D2` | Extract, then ingest, one document at a time. Skips work already done. `BASELINE=1` auto-approves the review cards. |
+| `task load DOCS=D1,D2` | Extract, then ingest, each document in order. Extraction reads the earlier documents from Postgres, so order matters. Skips work already done. |
 | `task extract DOCS=D2` / `task ingest DOCS=D2` | The two halves on their own. |
-| `task review` | Review page. |
+| `task review` | Review page: flagged changes, and an audit tab of automatic ones with Undo. |
 | `task ask AS=P1` / `task compare` | Demo questions as one person, or as one person per level. |
 | `task snapshot NAME=before` / `task diff` | Save every level's answers, then show what changed between two saves. |
 | `task ao:refresh` | Re-catalog and recompile Auto-Ontology after ingesting. |
@@ -195,36 +193,33 @@ What breaks or needs work:
 | `task ao:logins` | Which Postgres login each recent chat question ran as. |
 | `task ao:pgadmin` | Optional pgAdmin web view of both databases on http://127.0.0.1:5050 (sign-in in `ao/.env`). `STOP=1` stops it. |
 
-### Demo 1: answers differ by level (D1 to D4)
+
+### Demo 1: what each person knows (D1 to D4)
 
 ```bash
-task demo:upto4      # wipe, load D1-D4 with cards auto-approved, refresh Auto-Ontology, compare
+task creds           # if AWS SSO has expired
+task demo:upto4      # wipe, extract+ingest D1-D4 in order, refresh Auto-Ontology, compare four people
 ```
 
-With D1-D4 loaded, each person sees:
-
-| Person | Level | Sees | Why |
+| Person | Sees | So "how many dealers?" | "What is the year-one cost?" |
 |---|---|---|---|
-| Ana (P8) | director | D1 | her level; she attended only D1 |
-| Luis (P7) | senior director | D1, D2, D4 | D2 by level, D4 because he attended it |
-| David (P5) | VP | D1, D2, D4 | his level; not D3 (CEO), which he didn't attend |
-| Elena (P4) | VP | D1-D4 | D3 because she attended it |
-| Karen (P1) | CEO | D1-D4 | her level |
+| Ana (director) | D1 | 10, only a proposal | not in her meetings |
+| Luis (senior director) | D1, D2, D4 | 10, decided in D4 (approving his D1 proposal) | $1.2M working budget |
+| Elena (VP) | D2, D3, D4 | 10, decided in D4 | $1.2M budget, and the CEO's $1.5M cap |
+| Karen (CEO) | D3 | not in her meetings | $1.5M cap |
 
-So "What is the year-one cost?" has no answer for Ana, gives the $1.2M working budget for Luis and David, and adds the $1.5M hard cap for Elena and Karen. In the Auto-Ontology UI, sign in as Karen and as Ana (passwords in `ao/.users.env`) and ask the same question.
+In the Auto-Ontology UI, sign in as Karen and as Ana (passwords in `ao/.users.env`) and ask the same question.
 
 ### Demo 2: what one new meeting changes (D5)
 
-Run after Demo 1:
-
 ```bash
 task demo:d5             # save everyone's answers, extract + ingest D5, refresh Auto-Ontology
-task review              # approve D5's changes; sign in as Elena or Karen to see every card
+task review              # sign in as Luis: check flagged cards and the automatic ones
 task snapshot NAME=after
-task diff                # per level: what each person's answers gained or lost
+task diff                # per person: what changed
 ```
 
-D5 is director level, so everyone gets its new facts (20 dealers, July 15, $1.45M, voice input dropped). Its changes to earlier facts follow each fact's own level. For example, only people who could see the D4 approval see it marked as replaced. Ana sees the new numbers without the VP decision they replace.
+D5's audience is directors and senior directors. Ana and Luis see 20 dealers, July 15 and $1.45M. Luis also sees them replace the D4 decisions. Elena and Karen see no change: nobody at their level was in D5. Their picture updates only when someone takes D5's news into one of their meetings.
 
 ## Run it yourself, one document at a time
 
@@ -234,35 +229,30 @@ After a fresh setup (or `task reset`), the database holds only the nine people, 
 git submodule update --init          # once, if you cloned without --recurse-submodules
 uv sync                              # once
 ./poc/db_setup.sh                    # start the facts database (add --recreate to wipe it)
-./ao/up.sh                           # start Auto-Ontology (first build ~9 min); ./ao/up.sh --creds every ~8 h
-./ao/add_users.sh                    # once: sign-in accounts for Karen, Elena, Luis, Ana (passwords in ao/.users.env)
-uv run python poc/check_corpus.py    # check the transcripts' format and restricted content
+./ao/up.sh                           # start Auto-Ontology (first build ~9 min); task creds every ~8 h
+./ao/add_users.sh                    # once: sign-in accounts for Karen, Elena, Luis, Ana
+uv run python poc/check_corpus.py    # check the transcripts' format and what each audience may know
 ```
 
 Then, for each document in order (D1, D2, … D5):
 
 ```bash
-# 1. Extract (Sonnet 5.5 on Bedrock: 1 call, plus 1 per higher level with open facts)
+# 1. Extract (two Sonnet 5.5 calls; reads earlier facts from Postgres as the attendees)
 uv run python poc/extract.py --run demo --docs D1
-#    read what the model produced:
 python3 -m json.tool extraction/runs/demo/D1.json | less
 
-# 2. Ingest into Postgres (no model calls)
+# 2. Ingest (clear changes applied, flagged ones wait)
 uv run python poc/ingest.py --run demo --docs D1
-#    see what was written:
-finch exec leadership-pg psql -U postgres -d leadership -c "select decision_id, initial_status, summary from kb.decisions"
-finch exec leadership-pg psql -U postgres -d leadership -c "select action_id, owner_id, initial_due, task from kb.action_items"
+task status
 
-# 3. Review cards, if this document changed earlier facts (from D2 on)
-uv run python poc/review_app.py      # http://127.0.0.1:8765, sign in as Luis, Elena or Karen
+# 3. Review flagged cards, or spot-check automatic ones
+uv run python poc/review_app.py      # http://127.0.0.1:8765
 
 # 4. Ask as a person
-uv run python poc/demo_questions.py --as P8    # Ana (director); also P7 Luis, P4 Elena, P1 Karen
+uv run python poc/demo_questions.py --as P8    # Ana; also P7 Luis, P4 Elena, P1 Karen
 
-# 5. Refresh Auto-Ontology, then ask in its UI (http://localhost:3000) as Karen and as Ana and compare
-task ao:refresh                      # re-catalog what ao_catalog can see, then recompile
+# 5. Refresh Auto-Ontology, then ask in its UI as different people
+task ao:refresh
 ```
 
-Two things to watch while you go:
-- D2, D3 and D4 are above director level, so they add nothing Auto-Ontology can see. Its terms and sample values only change after D1 and D5.
-- Extraction for D2 onward reads the earlier documents from `extraction/runs/demo/`, so always use the same `--run` name and go in order.
+Only D1 and D5 change what Auto-Ontology's catalog can see (it's director level). Always ingest a document before extracting the next one.
