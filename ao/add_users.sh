@@ -2,7 +2,7 @@
 # Create Auto-Ontology sign-in accounts for the demo people (viewer role), through its own API:
 # sign in as the admin, create an invitation, accept it with a generated password.
 # Emails match PER_USER_PG_LOGINS (ao/up.sh), so each account's chat runs as that person's Postgres login.
-# Passwords go to ao/.users.env (chmod 600, gitignored). Safe to rerun: existing accounts are skipped.
+# All accounts share one password, kept in ao/.users.env (chmod 600, gitignored). Safe to rerun: existing accounts are skipped.
 # Usage: ./ao/add_users.sh [first-name ...]     default: karen elena luis ana
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -33,7 +33,9 @@ for u in "${users[@]}"; do
   url=$(printf '%s' "$resp" | uv run --no-project python -c 'import json,sys;print(json.load(sys.stdin).get("url") or "")')
   [ -n "$url" ] || { echo "$email: invitation failed (account may exist with another password): $resp" >&2; exit 1; }
   saved=$pw
-  [ -n "$pw" ] || pw=$(uv run --no-project python -c 'import secrets;print(secrets.token_urlsafe(18))')
+  # One shared password for every PoC account: reuse the one already in the file, else generate it.
+  [ -n "$pw" ] || pw=$(head -1 .users.env | cut -d= -f2-)
+  [ -n "$pw" ] || pw=$(uv run --no-project python -c 'import secrets;print(secrets.token_urlsafe(12))')
   api -o /dev/null -w '%{http_code}' "$APP/api/invitations/${url##*/}/accept" -d "$(json password "$pw")" \
     | grep -q '^200$' || { echo "$email: accept failed" >&2; exit 1; }
   [ -n "$saved" ] || echo "$email=$pw" >> .users.env
