@@ -25,6 +25,7 @@ tasks:
     desc: Stop all containers. Data and accounts are kept; `task up` brings them back.
     cmds:
       - finch compose -f ao/compose.yaml --env-file ao/.env stop
+      - finch stop ao-pgadmin >/dev/null 2>&1 || true   # optional profile service, not covered by stop above
       - finch compose -f db/compose.yaml --env-file .env stop
 
   creds:
@@ -162,6 +163,10 @@ tasks:
   ao:users:
     desc: Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana); passwords go to ao/.users.env
     cmd: ./ao/add_users.sh {{.CLI_ARGS}}
+
+  ao:pgadmin:
+    desc: Optional pgAdmin web view of both databases on http://127.0.0.1:5050. STOP=1 stops it
+    cmd: ./ao/pgadmin.sh {{if eq .STOP "1"}}stop{{end}}
 
   ao:logins:
     desc: Show which Postgres login each recent chat question ran as

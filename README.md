@@ -193,6 +193,7 @@ What breaks or needs work:
 | `task test` | The access tests (`poc/test_db.py`) on a throwaway database. |
 | `task ao:users` | Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana). Passwords go to `ao/.users.env`. |
 | `task ao:logins` | Which Postgres login each recent chat question ran as. |
+| `task ao:pgadmin` | Optional pgAdmin web view of both databases on http://127.0.0.1:5050 (sign-in in `ao/.env`). `STOP=1` stops it. |
 
 ### Demo 1: answers differ by level (D1 to D4)
 
