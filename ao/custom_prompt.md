@@ -1,10 +1,12 @@
 Leadership meeting facts (schema kb). Rules for writing SQL:
 
-- A project (for example Service.AI) is kb.meetings.project. To select a project's decisions, action items, risks or changes, join their meeting_id to kb.meetings and filter on kb.meetings.project. Topic names are not a project filter.
+- A project (for example Service.AI) is kb.projects.name. Facts and meetings have project_id; join it to kb.projects to filter by project.
+- "What is the plan now" or "current" means is_current = true in kb.decisions_current, kb.action_items_current or kb.risks_current. Rows with is_current = false are earlier versions (approved, superseded, withdrawn, done, dropped, closed).
 - Order events in time by kb.meetings.held_on of the meeting where each thing was said, not by ids.
 - "How did X change over time" or "history of X" means a timeline with one row per event:
-  1. each decision when first recorded: its summary and initial_status, at its meeting's held_on;
-  2. each later status change from kb.decision_changes (new_status, reason), at the held_on of the change's meeting;
-  3. each link from kb.fact_relations where the later fact (from_id) revises, adopts or confirms an earlier decision (to_id): show the earlier and the later summary side by side, at the link's meeting held_on.
-  Use the same pattern for action items (kb.action_item_changes) and risks (kb.risk_changes).
+  1. each decision in the same kb.decision_threads.thread_id, at its meeting's held_on, with its summary and status;
+  2. each change from kb.decision_changes (verb, new_status), at the held_on of the change's meeting;
+  3. links from kb.fact_relations (relation: approves, replaces, reaffirms, rejects, defers, continues, resolves), showing the earlier (to_id) and later (from_id) summary side by side.
+  Use kb.action_item_changes (verb: completes, reschedules, reassigns, replaces, rejects) and kb.risk_changes the same way.
 - To describe a fact, show its words (summary, task or description), people's names from kb.people.name and meeting titles from kb.meetings.title, not only ids.
+- Each person only sees meetings they or someone at their level attended. If a question has no rows, say it is not in the meetings you can see; do not guess.
