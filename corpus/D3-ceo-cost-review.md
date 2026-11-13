@@ -3,8 +3,9 @@ doc_id: D3
 title: CEO review: Service.AI cost
 doc_type: transcript
 date: 2026-03-10
-classification: ceo
+classification: vp
 meeting_id: M3
+teams_channel: Executive staff
 project: Service.AI
 attendees: Karen Holt; Marcus Webb; Elena Park
 ---

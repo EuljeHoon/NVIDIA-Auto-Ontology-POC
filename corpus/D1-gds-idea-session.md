@@ -5,6 +5,7 @@ doc_type: transcript
 date: 2026-02-10
 classification: director
 meeting_id: M1
+teams_channel: GDS / Service.AI
 project: Service.AI
 attendees: Luis Moreno; Ana Costa; Tomás Rivera
 ---
