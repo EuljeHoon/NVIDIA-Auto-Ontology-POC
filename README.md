@@ -206,7 +206,7 @@ task demo:upto4      # wipe, extract+ingest D1-D4 in order, refresh Auto-Ontolog
 | Ana (director) | D1 | 10, only a proposal | not in her meetings |
 | Luis (senior director) | D1, D2, D4 | 10, decided in D4 (approving his D1 proposal) | $1.2M working budget |
 | Elena (VP) | D2, D3, D4 | 10, decided in D4 | $1.2M budget, and the CEO's $1.5M cap |
-| Karen (CEO) | D3 | not in her meetings | $1.5M cap |
+| Karen (CEO) | D3 | 10, decided in D3 (from Elena's readout) | $1.5M cap |
 
 In the Auto-Ontology UI, sign in as Karen and as Ana (passwords in `ao/.users.env`) and ask the same question.
 

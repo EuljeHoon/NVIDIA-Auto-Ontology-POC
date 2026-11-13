@@ -80,7 +80,9 @@ Numbers spoken: diagnosis 3.4 hours today, target about 2.7; about $14M a year i
 
 ### D3 (Karen, Marcus, Elena)
 
-- Decided: approve a pilot with a year-one budget cap of $1.5M; don't buy the vendor product (about $4M a year); ROI checkpoint 90 days after launch.
+Karen knows only what Elena brings up. Elena opens with the readout of the lower meetings: the two gains (3.4 → 2.7 hours, about 20% faster; about $2M a year of the $14M warranty spend), the 18,000 calls a month, a 10-dealer pilot built on Bedrock, Luis's $1.2M estimate, and David's risk that support calls rise first. Extraction records each readout item as a fact of D3, which is how it reaches Karen.
+- Decided: approve a 10-dealer pilot; a year-one budget cap of $1.5M; don't buy the vendor product (about $4M a year); ROI checkpoint 90 days after launch; the two gains as the basis for funding.
+- Reaffirms: David's D2 risk (Elena can see D2), now also a D3 risk.
 - Completes: Elena's "take it to the CEO" and Luis's business case (D2 tasks; Elena can see D2).
 - Tasks: Marcus sets up the budget line (Mar 20); Elena tells Luis it's approved (Mar 17).
 - Risk: model usage cost grows faster than planned (Marcus).
@@ -89,7 +91,8 @@ Numbers spoken: diagnosis 3.4 hours today, target about 2.7; about $14M a year i
 
 Elena relays the approval and keeps the CEO's cap to herself (no "$1.5M" in the transcript).
 - Decided: pilot approved; 10 dealers; launch June 1; built in-house on Bedrock; working budget $1.2M.
-- Approves: the D1 proposals for Service.AI, 10 dealers and Bedrock (Luis can see D1). Elena's D4 decisions are how Elena and the VPs first learn of the 10-dealer plan.
+- Approves: the D1 proposals for Service.AI, 10 dealers and Bedrock (Luis can see D1). Reaffirms the CEO's approval (Elena can see D3).
+- Flagged for review: the $1.2M working budget looks like it contradicts the $1.5M cap. Elena (the only reviewer who sees both) should keep both: the budget sits under the cap.
 - Completes: Elena's "tell Luis it's approved" (D3 task; Elena can see D3).
 - Tasks: Luis hires three engineers (Apr 15); Luis writes the implementation plan (Apr 30).
 - Risk: hiring delays push the June 1 launch (Luis).
@@ -115,8 +118,8 @@ Each transcript only contains what its audience could know.
 
 | Question | Ana (director) | Luis (senior director) | Elena (VP) | Karen (CEO) |
 |---|---|---|---|---|
-| Pilot size, D1–D4 | 10, a proposal | 10, decided (D4) | 10, decided (D4) | not in her meetings |
-| Pilot size, after D5 | 20, decided | 20; D4's 10 shown as replaced | still 10 (can't see D5) | not in her meetings |
+| Pilot size, D1–D4 | 10, a proposal | 10, decided (D4) | 10, decided (D3 and D4) | 10, decided (D3, from Elena's readout) |
+| Pilot size, after D5 | 20, decided | 20; D4's 10 shown as replaced | still 10 (can't see D5) | still 10 |
 | Year-one cost, D1–D4 | not in her meetings | $1.2M working budget | $1.2M budget and the $1.5M cap | $1.5M cap |
 | Year-one cost, after D5 | $1.45M | $1.45M; $1.2M replaced | unchanged | unchanged |
 | Voice input, after D5 | withdrawn | withdrawn | not in her meetings | not in her meetings |

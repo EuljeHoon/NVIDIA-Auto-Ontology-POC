@@ -32,7 +32,7 @@ KINDS = ("decision", "action_item", "risk")
 
 # verb -> (kinds of earlier fact it may act on, whether it needs a new fact of this meeting as "from")
 VERBS = {
-    "approves": ({"decision"}, True), "replaces": (set(KINDS), True), "reaffirms": ({"decision"}, True),
+    "approves": ({"decision"}, True), "replaces": (set(KINDS), True), "reaffirms": (set(KINDS), True),
     "rejects": ({"decision", "action_item"}, False), "defers": ({"decision"}, False),
     "continues": ({"action_item"}, True), "resolves": ({"risk"}, False), "completes": ({"action_item"}, False),
     "reschedules": ({"action_item"}, False), "reassigns": ({"action_item"}, False),
@@ -43,9 +43,13 @@ READ = """You extract the record of a leadership meeting from its transcript. Yo
 Record what THIS meeting establishes for the people in it:
 - decisions: something the meeting decided (status "decided"), or an idea someone proposed that was NOT
   decided (status "proposed", with proposed_by). ONE SUBJECT PER DECISION: if one statement settles several
-  things (for example pilot size, launch date and platform), record one decision for each thing. A decision
-  relayed to this audience from another meeting ("the CEO approved ...") is a decision of this meeting:
-  this is how it reaches them.
+  things (for example pilot size, launch date and platform), record one decision for each thing. Targets or
+  expected gains the meeting accepts as the basis for what it funds or approves (for example "about 20%
+  faster diagnosis") are decisions too.
+- READOUTS: when someone tells this audience what another meeting decided, proposed, assigned or raised
+  ("my team brought me...", "the CEO approved...", "David flagged a risk..."), record each item as a fact of
+  THIS meeting (decision, action item or risk), and also a reference to it with verb reaffirms. This is how
+  information reaches people who were not in that meeting, so do not skip it as background.
 - action_items: a task with a named owner and a due date. Resolve spoken dates to YYYY-MM-DD using the
   meeting date. Owner is one person from the directory.
 - risks: a risk someone raised and the meeting logged, with severity (low|medium|high), who raised it and
@@ -58,7 +62,7 @@ Record what THIS meeting establishes for the people in it:
       approves    an earlier proposal becomes a decision (from = the new decision here)
       replaces    a new decision or task here changes an earlier one's content: a number, date or scope
                   (from = the new fact here)
-      reaffirms   an earlier decision is restated unchanged (from = the new decision here)
+      reaffirms   an earlier fact is restated unchanged, including a readout (from = the new fact here)
       rejects     an earlier proposal or decision is turned down or dropped, or an earlier task is dropped
       defers      an earlier decision is postponed with no new decision
       continues   a new task here carries earlier work forward (from = the new task here)
@@ -290,16 +294,21 @@ FROM (
 JOIN kb.meetings m ON m.meeting_id = f.meeting_id
 LEFT JOIN kb.people p ON p.person_id = f.owner
 WHERE f.kind = ANY(%(kinds)s) AND f.project_id = ANY(%(projects)s) AND f.embedding IS NOT NULL
+  AND (%(statuses)s::text[] IS NULL OR f.status = ANY(%(statuses)s::text[]))
 ORDER BY dist LIMIT %(k)s"""
 
+# A verb that only makes sense on facts in one state: approves turns a proposal into a decision.
+VERB_STATUSES = {"approves": ["proposed"]}
 
-def lookup(attendee_logins, kinds, projects, vector):
+
+def lookup(attendee_logins, kinds, projects, vector, statuses=None):
     """Top candidates visible to ANY attendee, each queried as that attendee's own login (RLS applies)."""
     best = {}
     for login in attendee_logins:
         with connect(login) as conn:
             cur = conn.cursor()
-            cur.execute(CANDIDATES, {"v": vec(vector), "kinds": list(kinds), "projects": list(projects), "k": TOP_K})
+            cur.execute(CANDIDATES, {"v": vec(vector), "kinds": list(kinds), "projects": list(projects), "k": TOP_K,
+                                     "statuses": statuses})
             for kind, fid, text, title, held, status, owner, due, dist in cur.fetchall():
                 if fid not in best or dist < best[fid]["dist"]:
                     best[fid] = {"kind": kind, "text": text, "meeting": f"{title} ({held})", "status": status,
@@ -353,7 +362,8 @@ def extract_doc(model, run_dir, path, people):
         texts = [f"{r['about']}. {r['quote']}" for r in refs] + [d["summary"] for d in new_decisions]
         vectors = embed(texts, "search_query")
         for n, r in enumerate(refs):
-            ref_cands[n] = lookup(logins, VERBS[r["verb"]][0] & {r["earlier_kind"]}, projects, vectors[n])
+            ref_cands[n] = lookup(logins, VERBS[r["verb"]][0] & {r["earlier_kind"]}, projects, vectors[n],
+                                  VERB_STATUSES.get(r["verb"]))
         for d, v in zip(new_decisions, vectors[len(refs):]):
             dec_cands[d["id"]] = lookup(logins, {"decision"}, projects, v)
     if any(ref_cands.values()) or any(dec_cands.values()):
