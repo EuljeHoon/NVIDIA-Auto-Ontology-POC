@@ -3,8 +3,9 @@ doc_id: D4
 title: Service.AI approval and plan
 doc_type: transcript
 date: 2026-03-17
-classification: vp
+classification: senior_director
 meeting_id: M4
+teams_channel: 
 project: Service.AI
 attendees: Elena Park; Luis Moreno
 ---

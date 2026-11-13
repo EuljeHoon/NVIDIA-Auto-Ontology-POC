@@ -1,7 +1,8 @@
 """Checks the transcript corpus against docs/scenario.md. Run: python3 poc/check_corpus.py [--root DIR]
 
 Checks: front matter shape, chronological doc numbering, speakers are attendees, timestamps increase,
-required facts are spoken (key phrases), and no restricted content in lower-level transcripts.
+the header level is the lowest attendee's level, required facts are spoken (key phrases), and no
+transcript mentions what its audience can't know (facts from meetings none of them could see).
 """
 import argparse
 import re
@@ -9,15 +10,15 @@ import sys
 from pathlib import Path
 
 LEVEL = {"director": 0, "senior_director": 1, "vp": 2, "ceo": 3}
-FM_KEYS = ["doc_id", "title", "doc_type", "date", "classification", "meeting_id", "project", "attendees"]
+FM_KEYS = ["doc_id", "title", "doc_type", "date", "classification", "meeting_id", "teams_channel", "project", "attendees"]
 TURN = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\] ([^:\]]+): (.+)$")
 END = re.compile(r"^\[\d\d:\d\d:\d\d\] \[Recording ends\]$")
 
-EXPECTED = {  # doc_id: (meeting_id, date, level)
+EXPECTED = {  # doc_id: (meeting_id, date, lowest attendee level)
     "D1": ("M1", "2026-02-10", "director"),
     "D2": ("M2", "2026-02-24", "senior_director"),
-    "D3": ("M3", "2026-03-10", "ceo"),
-    "D4": ("M4", "2026-03-17", "vp"),
+    "D3": ("M3", "2026-03-10", "vp"),
+    "D4": ("M4", "2026-03-17", "senior_director"),
     "D5": ("M5", "2026-06-16", "director"),
 }
 
@@ -31,11 +32,16 @@ REQUIRED = {
            r"voice", r"agentcore"],
 }
 
-# Content that must not appear below its level.
-RESTRICTED = {
-    "senior_director": [r"3\.4 hours|three point four hours", r"2\.7|two point seven", r"fourteen million|\$14", r"18,000|eighteen thousand"],
-    "ceo": [r"1\.5 million|one point five million|\$1\.5", r"four million|\$4 ?m", r"roi checkpoint"],
-}
+# Content only some meetings' audiences know. A meeting's audience = its attendees + their levels.
+PITCH = [r"3\.4 hours|three point four hours", r"2\.7|two point seven", r"fourteen million|\$14", r"18,000|eighteen thousand"]
+CEO = [r"1\.5 million|one point five million|\$1\.5", r"four million|\$4 ?m", r"roi checkpoint"]
+# Directors never see D2 (pitch numbers) or D3; Luis (D4 audience) never sees D3.
+RESTRICTED = {"D1": PITCH + CEO, "D2": CEO, "D4": CEO, "D5": PITCH + CEO}
+
+
+def people_levels(root):
+    sql = (root / "db" / "03_people.sql").read_text(encoding="utf-8")
+    return {m[1]: m[2] for m in re.finditer(r"\('P\d+',\s*'([^']+)',\s*'[^']+',\s*'(\w+)'", sql)}
 
 
 def parse(path, errors):
@@ -55,6 +61,7 @@ def main():
     root = ap.parse_args().root
     errors = []
     docs = {}
+    levels = people_levels(root)
     for p in sorted((root / "corpus").glob("D*.md")):
         parsed = parse(p, errors)
         if not parsed:
@@ -96,13 +103,13 @@ def main():
                 errors.append(f"{p.name}: required phrase missing: {pat}")
         for hit in re.finditer(r"\b(DE|A|R|T|P)\d{1,2}\b", body):
             errors.append(f"{p.name}: internal fact id spoken: {body[max(0, hit.start() - 30):hit.end() + 10]!r}")
-        lvl = LEVEL[meta["classification"]]
-        for rlevel, pats in RESTRICTED.items():
-            if LEVEL[rlevel] > lvl:
-                for pat in pats:
-                    for hit in re.finditer(pat, body, re.I):
-                        ctx = body[max(0, hit.start() - 50):hit.end() + 30].replace("\n", " ")
-                        errors.append(f"{p.name}: {rlevel}-level content: {ctx!r}")
+        lowest = min((levels[a] for a in attendees if a in levels), key=LEVEL.get, default=None)
+        if lowest != meta["classification"]:
+            errors.append(f"{p.name}: classification {meta['classification']} is not the lowest attendee level {lowest}")
+        for pat in RESTRICTED.get(did, []):
+            for hit in re.finditer(pat, body, re.I):
+                ctx = body[max(0, hit.start() - 50):hit.end() + 30].replace("\n", " ")
+                errors.append(f"{p.name}: content its audience can't know: {ctx!r}")
         print(f"{p.name}: {len(body.split())} words, {len(lines) - 1} turns, level {meta['classification']}")
     if sorted(docs) != sorted(EXPECTED):
         errors.append(f"docs found {sorted(docs)}, expected {sorted(EXPECTED)}")

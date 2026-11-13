@@ -26,5 +26,7 @@ Workarounds, each kept small:
 - `Dockerfile.corp-ca` is the upstream Dockerfile plus the Zscaler root CA. Without it, image builds fail TLS.
 - `./ao/up.sh --creds` refreshes the AWS SSO credentials, which last about 8 hours.
 
+Optional pgAdmin: `./ao/pgadmin.sh` (or `task ao:pgadmin`) starts a web view on http://127.0.0.1:5050, pinned to 9.19. It is not started by `up.sh`. Its sign-in is created in `ao/.env` on first run. Three servers are pre-registered from `ao/pgadmin/servers.json`: the facts database as `postgres` (every row), the facts database as `ao_catalog` (what Auto-Ontology sees), and Auto-Ontology's own database. No database passwords are stored; pgAdmin asks on first connect. `./ao/pgadmin.sh stop` stops it.
+
 To compile: `finch exec ao-backend python -m auto_ontology.semantic --database-name leadership`.
 The output is exported to `ontology/generated/leadership.auto_ontology.json`.

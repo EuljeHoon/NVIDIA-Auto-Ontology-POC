@@ -85,7 +85,7 @@ def keep_declared_joins(module) -> None:
     """Exempt declared joins from upstream's "no shared values" pruning in semantic_fk.
 
     That check drops a join whose column looks empty to the catalog login. ao_catalog sees only
-    director rows, so the history views (whose changes are mostly above director level) look empty
+    meetings a director attended, so views whose rows mostly come from other meetings look empty
     and lose every join, though they are real for the people who can see the rows. Joins we
     declared (pg_constraint or "Joins ..." comments) are facts, not guesses; inferred ones are
     still checked.

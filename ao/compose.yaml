@@ -4,7 +4,7 @@
 #   - the backend (:3001) is not published: it trusts the user-id header, so only the frontend may call it
 #   - the backend loads ao/wrapper (sitecustomize.py): chat SQL runs as the signed-in person's Postgres login
 #   - backend and ingestion read table/column descriptions and joins from Postgres (ao/wrapper/catalog_hints.py)
-#   - no pgAdmin
+#   - pgAdmin is optional (profile "pgadmin", ./ao/pgadmin.sh), pinned, on 127.0.0.1:5050, with both databases registered
 #   - a LiteLLM proxy in front of Bedrock replaces NVIDIA NIM endpoints
 #   - joins leadership-net so it can read our facts database as the restricted login ao_catalog
 #   - start order is handled by ao/up.sh, not depends_on conditions
@@ -84,8 +84,21 @@ services:
     environment:
       PYTHON_API_URL: http://auto-ontology:3001
 
+  pgadmin:                        # optional web view of both databases; started only by ./ao/pgadmin.sh
+    image: dpage/pgadmin4@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83  # 9.19
+    container_name: ao-pgadmin
+    profiles: [pgadmin]
+    restart: unless-stopped
+    ports: ["127.0.0.1:5050:80"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-}   # written to ao/.env by ./ao/pgadmin.sh
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+    volumes: ["./pgadmin/servers.json:/pgadmin4/servers.json:ro", "ao_pgadmin_data:/var/lib/pgadmin"]
+
 volumes:
   ao_postgres_data:
+  ao_pgadmin_data:
 
 networks:
   default:

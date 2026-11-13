@@ -5,6 +5,7 @@ doc_type: transcript
 date: 2026-02-24
 classification: senior_director
 meeting_id: M2
+teams_channel: 
 project: Service.AI
 attendees: Elena Park; Luis Moreno; David Okafor
 ---

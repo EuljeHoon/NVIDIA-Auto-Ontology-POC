@@ -1,0 +1,34 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Facts (leadership-pg) as postgres",
+      "Group": "leadership-poc",
+      "Host": "leadership-pg",
+      "Port": 5432,
+      "MaintenanceDB": "leadership",
+      "Username": "postgres",
+      "SSLMode": "prefer",
+      "Comment": "Superuser: sees every row at every level. Password: PG_SUPERUSER_PASSWORD in .env"
+    },
+    "2": {
+      "Name": "Facts (leadership-pg) as ao_catalog",
+      "Group": "leadership-poc",
+      "Host": "leadership-pg",
+      "Port": 5432,
+      "MaintenanceDB": "leadership",
+      "Username": "ao_catalog",
+      "SSLMode": "prefer",
+      "Comment": "What Auto-Ontology sees: director rows, structural columns only. Password: PG_AO_CATALOG_PASSWORD in .env"
+    },
+    "3": {
+      "Name": "Auto-Ontology (ao-postgres)",
+      "Group": "leadership-poc",
+      "Host": "ao-postgres",
+      "Port": 5432,
+      "MaintenanceDB": "auto_ontology",
+      "Username": "postgres",
+      "SSLMode": "prefer",
+      "Comment": "Catalog, terms, vectors (schema vdb), UI accounts. Password: POSTGRES_PASSWORD in ao/.env"
+    }
+  }
+}
