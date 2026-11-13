@@ -1,17 +1,17 @@
 -- Who can read what. Run as postgres in database `leadership` after 01_schema.sql. Idempotent.
 --
--- Rule (policy b): a row is visible when
---   its classification rank <= the caller's level rank, OR
---   the caller attended the row's meeting AND the row is stamped no higher than that meeting.
--- The second clause stops attendance from leaking stricter facts that were merely mentioned in the
--- meeting (e.g. a director-level meeting linking to a senior_director proposal).
+-- Reporting model: you see a meeting, and every fact said in it, when
+--   you attended it, OR someone at your level attended it.
+-- Seniority alone gives nothing: the CEO does not see a director meeting unless a CEO attended.
+-- A change or link said in meeting M about fact F is visible when you can see M AND F (both ends),
+-- so "current" moves for a person only when they can see the meeting that changed it.
 --
 -- Identity is session_user (the login), looked up in kb_private.principals, which no login can read.
 
 SET client_min_messages = warning;
 SET ROLE kb_owner;
 
-CREATE OR REPLACE FUNCTION kb.can_see(p_classification text, p_meeting_id text)
+CREATE OR REPLACE FUNCTION kb.can_see_meeting(p_meeting_id text)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog
@@ -19,60 +19,35 @@ AS $$
     SELECT EXISTS (
         SELECT 1
         FROM kb_private.principals pr
-        JOIN kb.levels mine  ON mine.level  = pr.level
-        JOIN kb.levels row_l ON row_l.level = p_classification
-        WHERE pr.login_role = session_user
-          AND (row_l.rank <= mine.rank
-               OR (pr.person_id IS NOT NULL AND EXISTS (
-                     SELECT 1
-                     FROM kb.attendance a
-                     JOIN kb.meetings m  ON m.meeting_id = a.meeting_id
-                     JOIN kb.levels m_l  ON m_l.level = m.classification
-                     WHERE a.meeting_id = p_meeting_id
-                       AND a.person_id = pr.person_id
-                       AND row_l.rank <= m_l.rank))))
+        JOIN kb.attendance a ON a.meeting_id = p_meeting_id
+                            AND (a.person_id = pr.person_id OR a.level = pr.level)
+        WHERE pr.login_role = session_user)
 $$;
 
--- A fact is visible by the rule above, applied to its own stamp and meeting.
 CREATE OR REPLACE FUNCTION kb.can_see_fact(p_kind text, p_id text)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
     SELECT coalesce((
-        SELECT kb.can_see(f.classification, f.meeting_id) FROM (
-            SELECT classification, meeting_id FROM kb.decisions    WHERE p_kind = 'decision'    AND decision_id = p_id
+        SELECT kb.can_see_meeting(f.meeting_id) FROM (
+            SELECT meeting_id FROM kb.decisions    WHERE p_kind = 'decision'    AND decision_id = p_id
             UNION ALL
-            SELECT classification, meeting_id FROM kb.action_items WHERE p_kind = 'action_item' AND action_id = p_id
+            SELECT meeting_id FROM kb.action_items WHERE p_kind = 'action_item' AND action_id = p_id
             UNION ALL
-            SELECT classification, meeting_id FROM kb.risks        WHERE p_kind = 'risk'        AND risk_id = p_id
+            SELECT meeting_id FROM kb.risks        WHERE p_kind = 'risk'        AND risk_id = p_id
         ) f), false)
 $$;
 
--- A change event or link is visible when the caller can see the meeting it was said in AND every
--- fact it touches. Its stored classification (strictest of all of these) is for display and catalog.
-CREATE OR REPLACE FUNCTION kb.can_see_meeting(p_meeting_id text)
+-- A project is visible when any of its meetings is.
+CREATE OR REPLACE FUNCTION kb.can_see_project(p_project_id text)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
-    SELECT coalesce((SELECT kb.can_see(m.classification, m.meeting_id) FROM kb.meetings m
-                     WHERE m.meeting_id = p_meeting_id), false)
+    SELECT EXISTS (SELECT 1 FROM kb.meetings m WHERE m.project_id = p_project_id AND kb.can_see_meeting(m.meeting_id))
 $$;
 
--- A topic is visible at its level, or when the caller can see any fact filed under it.
-CREATE OR REPLACE FUNCTION kb.can_see_topic(p_topic_id text, p_classification text)
-RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER
-SET search_path = pg_catalog
-AS $$
-    SELECT kb.can_see(p_classification, NULL)
-        OR EXISTS (SELECT 1 FROM kb.decisions    f WHERE f.topic_id = p_topic_id AND kb.can_see(f.classification, f.meeting_id))
-        OR EXISTS (SELECT 1 FROM kb.action_items f WHERE f.topic_id = p_topic_id AND kb.can_see(f.classification, f.meeting_id))
-        OR EXISTS (SELECT 1 FROM kb.risks        f WHERE f.topic_id = p_topic_id AND kb.can_see(f.classification, f.meeting_id))
-$$;
-
--- Who am I (for the UI and the planner). Returns nothing for logins without a person.
 CREATE OR REPLACE FUNCTION kb.whoami()
 RETURNS TABLE (login_role text, person_id text, level text)
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -81,112 +56,157 @@ AS $$
     SELECT login_role, person_id, level FROM kb_private.principals WHERE login_role = session_user
 $$;
 
-REVOKE ALL ON FUNCTION kb.can_see(text, text), kb.can_see_fact(text, text), kb.can_see_meeting(text),
-    kb.can_see_topic(text, text), kb.whoami() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION kb.can_see(text, text), kb.can_see_fact(text, text), kb.can_see_meeting(text),
-    kb.can_see_topic(text, text), kb.whoami() TO kb_reader, kb_reviewer, ao_catalog;
+REVOKE ALL ON FUNCTION kb.can_see_meeting(text), kb.can_see_fact(text, text), kb.can_see_project(text), kb.whoami()
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION kb.can_see_meeting(text), kb.can_see_fact(text, text), kb.can_see_project(text), kb.whoami()
+    TO kb_reader, kb_reviewer, ao_catalog;
 
 -- Row-level security. Tables are owned by kb_owner, so no login (except ingest_writer, BYPASSRLS) skips it.
 DO $$
 DECLARE t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['meetings', 'attendance', 'documents', 'chunks', 'decisions', 'action_items',
-                             'risks'] LOOP
+    FOREACH t IN ARRAY ARRAY['meetings', 'attendance', 'documents', 'chunks', 'decisions', 'action_items', 'risks'] LOOP
         EXECUTE format('ALTER TABLE kb.%I ENABLE ROW LEVEL SECURITY', t);
-        EXECUTE format('DROP POLICY IF EXISTS level_or_attendance ON kb.%I', t);
-        EXECUTE format('CREATE POLICY level_or_attendance ON kb.%I FOR SELECT USING (kb.can_see(classification, meeting_id))', t);
+        EXECUTE format('DROP POLICY IF EXISTS attended_or_level ON kb.%I', t);
+        EXECUTE format('CREATE POLICY attended_or_level ON kb.%I FOR SELECT USING (kb.can_see_meeting(meeting_id))', t);
     END LOOP;
 END $$;
 
+ALTER TABLE kb.projects ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS any_meeting ON kb.projects;
+CREATE POLICY any_meeting ON kb.projects FOR SELECT USING (kb.can_see_project(project_id));
+
 ALTER TABLE kb.fact_events ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS meeting_and_fact ON kb.fact_events;
-CREATE POLICY meeting_and_fact ON kb.fact_events FOR SELECT
+DROP POLICY IF EXISTS both_ends ON kb.fact_events;
+CREATE POLICY both_ends ON kb.fact_events FOR SELECT
     USING (kb.can_see_meeting(meeting_id) AND kb.can_see_fact(fact_kind, fact_id));
 
 ALTER TABLE kb.fact_links ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS meeting_and_facts ON kb.fact_links;
-CREATE POLICY meeting_and_facts ON kb.fact_links FOR SELECT
+DROP POLICY IF EXISTS both_ends ON kb.fact_links;
+CREATE POLICY both_ends ON kb.fact_links FOR SELECT
     USING (kb.can_see_meeting(meeting_id) AND kb.can_see_fact(from_kind, from_id) AND kb.can_see_fact(to_kind, to_id));
-
-ALTER TABLE kb.topics ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS level_or_fact ON kb.topics;
-CREATE POLICY level_or_fact ON kb.topics FOR SELECT USING (kb.can_see_topic(topic_id, classification));
 
 ALTER TABLE review.cards ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS reviewer_reads ON review.cards;
-CREATE POLICY reviewer_reads ON review.cards FOR SELECT USING (kb.can_see(classification, meeting_id));
+CREATE POLICY reviewer_reads ON review.cards FOR SELECT
+    USING (kb.can_see_meeting(meeting_id) AND kb.can_see_fact(target_kind, target_id));
 DROP POLICY IF EXISTS reviewer_answers ON review.cards;
 CREATE POLICY reviewer_answers ON review.cards FOR UPDATE
-    USING (kb.can_see(classification, meeting_id) AND state = 'pending')
-    WITH CHECK (state <> 'pending' AND reviewer = session_user);
+    USING (kb.can_see_meeting(meeting_id) AND kb.can_see_fact(target_kind, target_id) AND state = 'pending')
+    WITH CHECK (state IN ('approved', 'kept_separate', 'rejected') AND reviewer = session_user);
 
--- Current state, computed from the never-erased facts plus their visible change events.
--- security_invoker: the caller's RLS applies to every table inside, so a change said in a meeting
--- you cannot see does not change what you see. Quotes stay on the base tables (evidence).
+-- Undo an applied card (auto-approved or approved): marks its rows revoked. Nothing is deleted.
+-- Runs as the table owner, after checking that the caller can see the card.
+CREATE OR REPLACE FUNCTION review.undo_card(p_review_id bigint, p_note text)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM review.cards c
+                   WHERE c.review_id = p_review_id AND c.state IN ('auto_approved', 'approved')
+                     AND c.applied_at IS NOT NULL AND c.undone_at IS NULL
+                     AND kb.can_see_meeting(c.meeting_id) AND kb.can_see_fact(c.target_kind, c.target_id)) THEN
+        RETURN false;
+    END IF;
+    UPDATE kb.fact_events SET revoked_at = now(), revoked_by = session_user
+     WHERE review_id = p_review_id AND revoked_at IS NULL;
+    UPDATE kb.fact_links SET revoked_at = now(), revoked_by = session_user
+     WHERE review_id = p_review_id AND revoked_at IS NULL;
+    UPDATE review.cards SET undone_at = now(), undone_by = session_user, note = coalesce(p_note, note)
+     WHERE review_id = p_review_id;
+    RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION review.undo_card(bigint, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION review.undo_card(bigint, text) TO kb_reviewer;
+
+-- Current state, computed from the never-erased facts plus their visible, unrevoked change events.
+-- security_invoker: the caller's RLS applies to every table inside.
+-- is_current: the fact still stands (not approved into, replaced by, or closed by something later you can see).
 CREATE OR REPLACE VIEW kb.decisions_current WITH (security_invoker = true) AS
-SELECT d.decision_id, d.meeting_id, d.topic_id, d.summary, d.proposed_by, d.classification,
+SELECT d.decision_id, d.meeting_id, d.project_id, d.summary, d.proposed_by,
        coalesce(e.new_value, d.initial_status) AS status,
+       coalesce(e.new_value, d.initial_status) IN ('proposed', 'decided', 'deferred') AS is_current,
        e.meeting_id AS status_changed_in,
        d.initial_status
 FROM kb.decisions d
 LEFT JOIN LATERAL (
     SELECT fe.new_value, fe.meeting_id
     FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
-    WHERE fe.fact_kind = 'decision' AND fe.fact_id = d.decision_id AND fe.change = 'status'
-    ORDER BY m.held_on DESC, fe.event_id DESC
-    LIMIT 1
+    WHERE fe.fact_kind = 'decision' AND fe.fact_id = d.decision_id AND fe.change = 'status' AND fe.revoked_at IS NULL
+    ORDER BY m.held_on DESC, fe.event_id DESC LIMIT 1
 ) e ON true;
 
 CREATE OR REPLACE VIEW kb.action_items_current WITH (security_invoker = true) AS
-SELECT a.action_id, a.meeting_id, a.topic_id, a.owner_id, a.task, a.classification,
+SELECT a.action_id, a.meeting_id, a.project_id,
+       coalesce(o.new_value, a.owner_id) AS owner_id,
+       a.task,
        coalesce(s.new_value, 'open') AS status,
+       coalesce(s.new_value, 'open') = 'open' AS is_current,
        coalesce(d.new_value::date, a.initial_due) AS due,
        s.meeting_id AS status_changed_in,
+       a.owner_id AS initial_owner_id,
        a.initial_due
 FROM kb.action_items a
 LEFT JOIN LATERAL (
-    SELECT fe.new_value, fe.meeting_id
-    FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
-    WHERE fe.fact_kind = 'action_item' AND fe.fact_id = a.action_id AND fe.change = 'status'
+    SELECT fe.new_value, fe.meeting_id FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
+    WHERE fe.fact_kind = 'action_item' AND fe.fact_id = a.action_id AND fe.change = 'status' AND fe.revoked_at IS NULL
     ORDER BY m.held_on DESC, fe.event_id DESC LIMIT 1
 ) s ON true
 LEFT JOIN LATERAL (
-    SELECT fe.new_value
-    FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
-    WHERE fe.fact_kind = 'action_item' AND fe.fact_id = a.action_id AND fe.change = 'due'
+    SELECT fe.new_value FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
+    WHERE fe.fact_kind = 'action_item' AND fe.fact_id = a.action_id AND fe.change = 'due' AND fe.revoked_at IS NULL
     ORDER BY m.held_on DESC, fe.event_id DESC LIMIT 1
-) d ON true;
+) d ON true
+LEFT JOIN LATERAL (
+    SELECT fe.new_value FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
+    WHERE fe.fact_kind = 'action_item' AND fe.fact_id = a.action_id AND fe.change = 'owner' AND fe.revoked_at IS NULL
+    ORDER BY m.held_on DESC, fe.event_id DESC LIMIT 1
+) o ON true;
 
 CREATE OR REPLACE VIEW kb.risks_current WITH (security_invoker = true) AS
-SELECT r.risk_id, r.meeting_id, r.topic_id, r.raised_by, r.description, r.severity, r.mitigation,
-       r.classification,
-       coalesce(s.new_value, 'open') AS status
+SELECT r.risk_id, r.meeting_id, r.project_id, r.raised_by, r.description, r.severity, r.mitigation,
+       coalesce(s.new_value, 'open') AS status,
+       coalesce(s.new_value, 'open') = 'open' AS is_current
 FROM kb.risks r
 LEFT JOIN LATERAL (
-    SELECT fe.new_value
-    FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
-    WHERE fe.fact_kind = 'risk' AND fe.fact_id = r.risk_id AND fe.change = 'status'
+    SELECT fe.new_value FROM kb.fact_events fe JOIN kb.meetings m ON m.meeting_id = fe.meeting_id
+    WHERE fe.fact_kind = 'risk' AND fe.fact_id = r.risk_id AND fe.change = 'status' AND fe.revoked_at IS NULL
     ORDER BY m.held_on DESC, fe.event_id DESC LIMIT 1
 ) s ON true;
 
--- Change history, one view per kind of fact, so each has a plain foreign key to its fact.
--- No quote columns: Auto-Ontology catalogs these, and quotes stay on the base tables (evidence).
--- security_invoker: the fact_events / fact_links policies apply to the caller.
+-- Change history, one view per kind of fact. No quote columns (Auto-Ontology catalogs these).
+-- Undone changes are left out.
 CREATE OR REPLACE VIEW kb.decision_changes WITH (security_invoker = true) AS
-SELECT event_id, fact_id AS decision_id, new_value AS new_status, reason, meeting_id, classification, provenance
-FROM kb.fact_events WHERE fact_kind = 'decision';
+SELECT event_id, fact_id AS decision_id, verb, new_value AS new_status, meeting_id, provenance
+FROM kb.fact_events WHERE fact_kind = 'decision' AND revoked_at IS NULL;
 
 CREATE OR REPLACE VIEW kb.action_item_changes WITH (security_invoker = true) AS
-SELECT event_id, fact_id AS action_id, change, new_value, reason, meeting_id, classification, provenance
-FROM kb.fact_events WHERE fact_kind = 'action_item';
+SELECT event_id, fact_id AS action_id, verb, change, new_value, meeting_id, provenance
+FROM kb.fact_events WHERE fact_kind = 'action_item' AND revoked_at IS NULL;
 
 CREATE OR REPLACE VIEW kb.risk_changes WITH (security_invoker = true) AS
-SELECT event_id, fact_id AS risk_id, new_value AS new_status, reason, meeting_id, classification, provenance
-FROM kb.fact_events WHERE fact_kind = 'risk';
+SELECT event_id, fact_id AS risk_id, verb, new_value AS new_status, meeting_id, provenance
+FROM kb.fact_events WHERE fact_kind = 'risk' AND revoked_at IS NULL;
 
 CREATE OR REPLACE VIEW kb.fact_relations WITH (security_invoker = true) AS
-SELECT link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, classification, provenance
-FROM kb.fact_links;
+SELECT link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, provenance
+FROM kb.fact_links WHERE revoked_at IS NULL;
+
+-- Threads: the versions of one decision over time. Following approves/replaces links back from a
+-- decision to the earliest one you can see gives its thread_id. Computed from visible links only.
+CREATE OR REPLACE VIEW kb.decision_threads WITH (security_invoker = true) AS
+WITH RECURSIVE back (decision_id, ancestor, steps) AS (
+    SELECT decision_id, decision_id, 0 FROM kb.decisions
+    UNION ALL
+    SELECT b.decision_id, l.to_id, b.steps + 1
+    FROM back b
+    JOIN kb.fact_links l ON l.from_kind = 'decision' AND l.from_id = b.ancestor AND l.to_kind = 'decision'
+                        AND l.relation IN ('approves', 'replaces') AND l.revoked_at IS NULL
+    WHERE b.steps < 20
+)
+SELECT DISTINCT ON (decision_id) decision_id, ancestor AS thread_id, steps AS steps_from_start
+FROM back ORDER BY decision_id, steps DESC, ancestor;
 
 RESET ROLE;
 
@@ -198,37 +218,36 @@ GRANT USAGE ON SCHEMA review TO kb_reviewer, ingest_writer;
 -- Readers: every kb table and view; rows filtered by RLS.
 GRANT SELECT ON ALL TABLES IN SCHEMA kb TO kb_reader;
 
--- Reviewers: read cards, answer them (decision fields only).
+-- Reviewers: read cards they can see, answer pending ones (decision fields only), undo applied ones.
 GRANT SELECT ON review.cards, review.runs TO kb_reviewer;
 GRANT UPDATE (state, reviewer, note, decided_at) ON review.cards TO kb_reviewer;
 
--- Ingest: insert only (never-erase), plus filling search fields.
+-- Ingest: insert only (never-erase).
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA kb TO ingest_writer;
 REVOKE INSERT ON kb.levels FROM ingest_writer;
-GRANT UPDATE (embedding, segment_title) ON kb.chunks TO ingest_writer;
 GRANT SELECT, INSERT ON review.runs, review.cards TO ingest_writer;
 GRANT UPDATE (state) ON review.runs TO ingest_writer;
 GRANT UPDATE (applied_at) ON review.cards TO ingest_writer;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA kb, review TO ingest_writer;
 
--- Auto-Ontology: structural columns only, director rows only (RLS via its principal row).
--- No transcript bodies, no chunks, no quotes, no embeddings.
-GRANT SELECT ON kb.levels, kb.people, kb.meetings, kb.attendance, kb.topics, kb.runs TO ao_catalog;
-GRANT SELECT (doc_id, meeting_id, title, doc_type, held_on, classification) ON kb.documents TO ao_catalog;
-GRANT SELECT (decision_id, meeting_id, topic_id, summary, initial_status, proposed_by, doc_id, classification, run_id, provenance)
+-- Auto-Ontology: structural columns only. Its login is director level with no attendance, so it sees
+-- meetings a director attended. No transcript bodies, no chunks, no quotes, no embeddings.
+GRANT SELECT ON kb.levels, kb.people, kb.projects, kb.meetings, kb.attendance, kb.runs TO ao_catalog;
+GRANT SELECT (doc_id, meeting_id, title, doc_type, held_on) ON kb.documents TO ao_catalog;
+GRANT SELECT (decision_id, meeting_id, project_id, summary, initial_status, proposed_by, doc_id, run_id, provenance)
     ON kb.decisions TO ao_catalog;
-GRANT SELECT (action_id, meeting_id, topic_id, owner_id, task, initial_due, doc_id, classification, run_id, provenance)
+GRANT SELECT (action_id, meeting_id, project_id, owner_id, task, initial_due, doc_id, run_id, provenance)
     ON kb.action_items TO ao_catalog;
-GRANT SELECT (risk_id, meeting_id, topic_id, raised_by, description, severity, mitigation, doc_id, classification, run_id, provenance)
+GRANT SELECT (risk_id, meeting_id, project_id, raised_by, description, severity, mitigation, doc_id, run_id, provenance)
     ON kb.risks TO ao_catalog;
-GRANT SELECT (event_id, fact_kind, fact_id, change, new_value, reason, meeting_id, doc_id, classification, run_id, provenance)
+GRANT SELECT (event_id, fact_kind, fact_id, change, new_value, verb, meeting_id, doc_id, run_id, provenance, revoked_at)
     ON kb.fact_events TO ao_catalog;
-GRANT SELECT (link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id, classification, run_id, provenance)
+GRANT SELECT (link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id, run_id, provenance, revoked_at)
     ON kb.fact_links TO ao_catalog;
-GRANT SELECT ON kb.decisions_current, kb.action_items_current, kb.risks_current TO ao_catalog;
+GRANT SELECT ON kb.decisions_current, kb.action_items_current, kb.risks_current, kb.decision_threads TO ao_catalog;
 GRANT SELECT ON kb.decision_changes, kb.action_item_changes, kb.risk_changes, kb.fact_relations TO ao_catalog;
 
--- Principals: the "library card" table.
+-- Principals for logins without a person: a level only, no attendance.
 INSERT INTO kb_private.principals (login_role, person_id, level) VALUES
     ('ao_catalog', NULL, 'director'),
     ('svc_director', NULL, 'director')

@@ -4,12 +4,14 @@
 -- Library cards:
 --   kb_owner        owns every table and the access functions. Never logs in.
 --   kb_reader       group: SELECT on kb tables. Row-level security decides which rows.
---   kb_reviewer     group: can read and answer the human review queue.
+--   kb_reviewer     group: can read, answer and undo review cards.
 --   u_p<n>          one login per person (P3 unused). Identity = session_user, so SQL cannot pretend to be someone else.
+--                   Extraction also reads earlier facts through the attendees' logins, so it only ever
+--                   sees what someone in the room could see.
 --   svc_director    read-only login at director level with no attendance (access tests).
---                   Extraction context is filtered in Python (extract.context_block), not by a login.
 --   ingest_writer   the only login that writes facts. Bypasses RLS, cannot DELETE.
---   ao_catalog      Auto-Ontology's login: director rows only, structural columns only.
+--   ao_catalog      Auto-Ontology's login: director level with no attendance (meetings a director attended),
+--                   structural columns only.
 
 SET client_min_messages = warning;
 
