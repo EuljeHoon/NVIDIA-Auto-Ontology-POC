@@ -5,9 +5,9 @@ silent: true
 
 vars:
   RUN: '{{.RUN | default "demo"}}'          # extraction run folder: extraction/runs/RUN
-  # One per level: Ana (director), Luis (senior director), David (VP), Karen (CEO). Elena is VP too, but she
-  # attended the CEO meeting D3, so she sees what Karen sees. Override: task compare PEOPLE="P8 P4"
-  PEOPLE: '{{.PEOPLE | default "P8 P7 P5 P1"}}'
+  # One per level: Ana (director), Luis (senior director), Elena (VP), Karen (CEO). Each sees the meetings
+  # they or someone at their level attended. Override: task compare PEOPLE="P8 P6"
+  PEOPLE: '{{.PEOPLE | default "P8 P7 P4 P1"}}'
   PSQL: finch exec leadership-pg psql -X -At -U postgres -d leadership
 
 env:
@@ -37,13 +37,14 @@ tasks:
     cmds:
       - finch ps -a | grep -E "NAMES|leadership-pg|ao-" || true
       - |
-        echo; echo "Documents loaded (doc, level, facts):"
-        {{.PSQL}} -F ' ' -c "SELECT d.doc_id, d.classification,
+        echo; echo "Documents loaded (doc, lowest attendee level, facts):"
+        {{.PSQL}} -F ' ' -c "SELECT d.doc_id, m.classification,
             (SELECT count(*) FROM kb.decisions x WHERE x.doc_id = d.doc_id)
           + (SELECT count(*) FROM kb.action_items x WHERE x.doc_id = d.doc_id)
           + (SELECT count(*) FROM kb.risks x WHERE x.doc_id = d.doc_id)
-          FROM kb.documents d ORDER BY d.held_on" | sed 's/^/  /'
+          FROM kb.documents d JOIN kb.meetings m USING (meeting_id) ORDER BY d.held_on" | sed 's/^/  /'
         echo "Review cards pending: $({{.PSQL}} -c "SELECT count(*) FROM review.cards WHERE state = 'pending'")"
+        echo "Applied automatically: $({{.PSQL}} -c "SELECT count(*) FROM review.cards WHERE state = 'auto_approved' AND undone_at IS NULL")"
 
   reset:
     desc: Wipe the facts database back to only the people (extraction files are kept)
@@ -58,7 +59,7 @@ tasks:
 
   # --- Pipeline --------------------------------------------------------------------------------
   extract:
-    desc: Extract facts with Sonnet on Bedrock. DOCS=D2 or D2,D3. Skips docs already extracted unless FORCE=1
+    desc: Extract docs with Sonnet on Bedrock (earlier docs must be ingested first). DOCS=D2. FORCE=1 redoes one
     requires: {vars: [DOCS]}
     cmd: |
       for d in $(echo "{{.DOCS}}" | tr ',' '\n' | sort -k1.2 -n); do
@@ -70,7 +71,7 @@ tasks:
       done
 
   ingest:
-    desc: Load extracted docs into Postgres (no model calls). DOCS=D2. BASELINE=1 auto-approves review cards
+    desc: Load extracted docs into Postgres (changes applied unless flagged for review). DOCS=D2
     requires: {vars: [DOCS]}
     cmd: |
       for d in $(echo "{{.DOCS}}" | tr ',' '\n' | sort -k1.2 -n); do
@@ -78,30 +79,29 @@ tasks:
         if [ -n "$({{.PSQL}} -c "SELECT 1 FROM kb.documents WHERE doc_id = '$d'")" ]; then
           echo "$d: already in the database (task reset to start over)"; continue
         fi
-        uv run python poc/ingest.py --run {{.RUN}} --docs "$d" {{if eq .BASELINE "1"}}--baseline{{end}}
+        uv run python poc/ingest.py --run {{.RUN}} --docs "$d"
       done
 
   load:
-    desc: extract + ingest, one doc at a time. DOCS=D2 or D2,D3,D4. BASELINE=1 auto-approves cards
+    desc: extract then ingest each doc in order (extraction reads the earlier docs from Postgres). DOCS=D1,D2
     requires: {vars: [DOCS]}
-    cmds:
-      - task: extract
-        vars: {DOCS: '{{.DOCS}}', RUN: '{{.RUN}}', FORCE: '{{.FORCE}}'}
-      - task: ingest
-        vars: {DOCS: '{{.DOCS}}', RUN: '{{.RUN}}', BASELINE: '{{.BASELINE}}'}
+    cmd: |
+      for d in $(echo "{{.DOCS}}" | tr ',' '\n' | sort -k1.2 -n); do
+        task extract DOCS="$d" RUN="{{.RUN}}" FORCE="{{.FORCE}}" && task ingest DOCS="$d" RUN="{{.RUN}}" || exit 1
+      done
 
   review:
-    desc: Open the review page on http://127.0.0.1:8765 (sign in as Luis, Elena or Karen)
+    desc: Review page on http://127.0.0.1:8765 (flagged changes, plus an audit tab with undo). Luis, Elena or Karen
     cmd: uv run python poc/review_app.py
 
   # --- Asking ----------------------------------------------------------------------------------
   ask:
-    desc: Answer the demo questions as one person. AS=P8 Ana, P7 Luis, P5 David, P4 Elena, P1 Karen
+    desc: Answer the demo questions as one person. AS=P8 Ana, P7 Luis, P4 Elena, P1 Karen (P6 Hannah, P9 Grace)
     vars: {AS: '{{.AS | default "P8"}}'}
     cmd: uv run python poc/demo_questions.py --as {{.AS}}
 
   compare:
-    desc: Answer the demo questions as Ana, Luis, David and Karen (one per level), one after another
+    desc: Answer the demo questions as Ana, Luis, Elena and Karen (one per level), one after another
     cmd: |
       for p in {{.PEOPLE}}; do
         echo "================================================================ $p"
@@ -174,11 +174,11 @@ tasks:
 
   # --- Demos -----------------------------------------------------------------------------------
   demo:upto4:
-    desc: "Demo 1: wipe, load D1-D4 (cards auto-approved), then compare the four levels"
+    desc: "Demo 1: wipe, load D1-D4, refresh Auto-Ontology, then compare the four levels"
     cmds:
       - task: reset
       - task: load
-        vars: {DOCS: 'D1,D2,D3,D4', BASELINE: '1', RUN: '{{.RUN}}'}
+        vars: {DOCS: 'D1,D2,D3,D4', RUN: '{{.RUN}}'}
       - task: ao:refresh
       - task: compare
 
@@ -192,6 +192,6 @@ tasks:
       - task: ao:refresh
       - |
         echo
-        echo "D5 is in. Its new facts are visible now; its changes to earlier facts wait as review cards."
-        echo "Next: task review   (approve as Luis, Elena or Karen)"
+        echo "D5 is in. Clear changes were applied; flagged ones wait as review cards."
+        echo "Next: task review   (sign in as Luis: D5's cards are about meetings he can see)"
         echo "Then: task snapshot NAME=after && task diff"

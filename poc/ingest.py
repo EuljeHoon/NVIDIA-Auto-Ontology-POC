@@ -1,17 +1,15 @@
-"""Load a saved extraction run into Postgres. Makes no model calls.
+"""Load one extracted meeting into Postgres. One Bedrock call (embeddings), no model judgement.
 
-Run:  uv run python poc/ingest.py --run RUN --docs D1,D2,D3,D4,D5 --baseline   # build the starting state
-      uv run python poc/ingest.py --run RUN --docs D6                           # a new meeting arrives
+Run:  uv run python poc/ingest.py --run demo --docs D1
 
 Per meeting, in one transaction, as login ingest_writer (insert-only):
-1. Meeting, attendance (from the invite), the whole transcript, and search chunks cut at speaker turns
-   on the topic segments the model proposed (one turn of overlap with the previous chunk).
-2. New facts (decisions, proposals, action items, risks) go in directly: they change nothing earlier.
-3. Anything that touches an EARLIER fact (done, due date moved, revised, scrapped, adopted, linked)
-   becomes a card in the human review queue, written in plain sentences. Nothing earlier changes until a
-   person approves the card in poc/review_app.py.
-   --baseline is for building history only: the cards are stored as approved by "baseline-setup" and
-   applied at once. Their events keep provenance llm_extracted, because no person reviewed them.
+1. Project: matched by Teams channel, then by name similarity; created if nothing matches.
+2. Meeting, attendance (from the invite, with each person's level), the whole transcript, search chunks.
+3. New facts, each with an embedding of its wording (Cohere embed v4) for later lookups.
+4. Changes to earlier facts, one card each. Approve by default: a card with no flags is applied at once
+   (provenance auto_rule, state auto_approved) and listed in the review page's audit tab, where a
+   reviewer can undo it. A flagged card (vague, unsure_match, conflict, changed_later) waits as pending;
+   nothing is written until a person approves it in poc/review_app.py.
 """
 import argparse
 import json
@@ -19,9 +17,26 @@ import sys
 
 from psycopg.types.json import Jsonb
 
-from common import ROOT, TURN, connect, doc_path, load_doc, nice_date, speaker_at, strictest
+from common import ROOT, TURN, connect, doc_path, embed, load_doc, nice_date, speaker_at, vec
+from extract import resolve_project
 
-BASELINE_REVIEWER = "baseline-setup"
+# verb -> (status change on the earlier fact by kind, link relation written when the change has a "from")
+EFFECT = {
+    "approves": ({"decision": "approved"}, "approves"),
+    "replaces": ({"decision": "superseded", "action_item": "superseded"}, "replaces"),
+    "reaffirms": ({}, "reaffirms"),
+    "rejects": ({"decision": "withdrawn", "action_item": "dropped"}, "rejects"),
+    "defers": ({"decision": "deferred"}, "defers"),
+    "continues": ({}, "continues"),
+    "resolves": ({"risk": "closed"}, "resolves"),
+    "completes": ({"action_item": "done"}, None),
+    "reschedules": ({}, None),
+    "reassigns": ({}, None),
+}
+FLAG_WORDS = {"vague": "the statement is hedged or has no clear outcome",
+              "unsure_match": "the system is not sure which earlier item is meant",
+              "conflict": "a new decision contradicts this one without saying it replaces it",
+              "changed_later": "a later meeting already changed this item"}
 
 
 def make_chunks(doc, body, segments):
@@ -38,73 +53,76 @@ def make_chunks(doc, body, segments):
     return out
 
 
-def fact_view(cur, fid):
+def project_for(cur, channel, name):
+    pid, pname = resolve_project(cur, channel, name)
+    if pid:
+        return pid
+    cur.execute("SELECT 'PR' || (coalesce(max(substr(project_id, 3)::int), 0) + 1) FROM kb.projects")
+    pid = cur.fetchone()[0]
+    cur.execute("INSERT INTO kb.projects (project_id, name, teams_channel) VALUES (%s, %s, %s)",
+                (pid, pname, channel or None))
+    print(f"  new project {pid} {pname}" + (f" (channel {channel})" if channel else ""))
+    return pid
+
+
+def fact_view(cur, kind, fid):
     """Plain-English description of an existing fact (ingest_writer sees all rows)."""
-    cur.execute("""
-        SELECT 'decision', d.summary, d.meeting_id, m.title, m.held_on, d.quote, d.quote_start, d.doc_id, NULL, NULL
-          FROM kb.decisions d JOIN kb.meetings m USING (meeting_id) WHERE d.decision_id = %(id)s
-        UNION ALL
-        SELECT 'action_item', a.task, a.meeting_id, m.title, m.held_on, a.quote, a.quote_start, a.doc_id, p.name, c.due
-          FROM kb.action_items a JOIN kb.meetings m USING (meeting_id) JOIN kb.people p ON p.person_id = a.owner_id
-          JOIN kb.action_items_current c USING (action_id) WHERE a.action_id = %(id)s
-        UNION ALL
-        SELECT 'risk', r.description, r.meeting_id, m.title, m.held_on, r.quote, r.quote_start, r.doc_id, NULL, NULL
-          FROM kb.risks r JOIN kb.meetings m USING (meeting_id) WHERE r.risk_id = %(id)s""", {"id": fid})
+    table, col, text = {"decision": ("decisions", "decision_id", "summary"),
+                        "action_item": ("action_items", "action_id", "task"),
+                        "risk": ("risks", "risk_id", "description")}[kind]
+    cur.execute(f"""SELECT f.{text}, f.meeting_id, m.title, m.held_on, f.quote, f.quote_start, f.doc_id
+                    FROM kb.{table} f JOIN kb.meetings m USING (meeting_id) WHERE f.{col} = %s""", (fid,))
     row = cur.fetchone()
     if not row:
         return None
-    kind, text, mid, title, held, quote, qstart, did, owner, due = row
+    text, mid, title, held, quote, qstart, did = row
+    owner = due = None
+    if kind == "action_item":
+        cur.execute("""SELECT p.name, a.initial_due FROM kb.action_items a JOIN kb.people p ON p.person_id = a.owner_id
+                       WHERE a.action_id = %s""", (fid,))
+        owner, due = cur.fetchone()
     cur.execute("SELECT body FROM kb.documents WHERE doc_id = %s", (did,))
     speaker, _ = speaker_at(cur.fetchone()[0], qstart)
     return {"kind": kind, "text": text, "meeting_id": mid, "meeting": f"{title}, {nice_date(held)}",
-            "when": nice_date(held), "quote": quote, "speaker": speaker, "owner": owner, "due": due}
+            "when": nice_date(held), "held_on": held, "quote": quote, "speaker": speaker, "owner": owner, "due": due}
 
 
-def headline(op, F):
-    kind, x = op
-    if kind == "link":
-        new, old = F[x["from"]], F[x["to"]]
-        return {
-            "revises": f"An earlier decision is replaced. Before ({old['when']}): “{old['text']}” "
-                       f"Now: “{new['text']}”",
-            "adopts": f"An idea from {old['when']} becomes a decision. The idea: “{old['text']}” "
-                      f"The decision: “{new['text']}”",
-            "confirms": f"An earlier recommendation is made final: “{new['text']}”",
-            "follows_up": f"New work continues something from {old['when']}. New: “{new['text']}” "
-                          f"Earlier: “{old['text']}”",
-        }[x["relation"]]
-    old = F[x["target"]]
-    if x["change"] == "due":
-        return (f"{old['owner']}'s task moves from {nice_date(old['due'])} to {nice_date(x['new_value'])}: "
-                f"“{old['text']}”")
-    v = x["new_value"]
-    if old["kind"] == "action_item":
-        return f"{old['owner']}'s task is reported {'done' if v == 'done' else 'dropped'}: “{old['text']}”"
-    if old["kind"] == "risk":
-        return f"A risk is closed: “{old['text']}”"
-    return {"scrapped": f"An earlier decision is withdrawn, with nothing replacing it: “{old['text']}”",
-            "revised": f"An earlier decision is changed by this meeting: “{old['text']}”",
-            "decided": f"An earlier idea becomes a decision: “{old['text']}”"}.get(v, f"Status becomes {v}: “{old['text']}”")
+def headline(verb, old, new, value, names):
+    o, n = f"“{old['text']}”", f"“{new['text']}”" if new else ""
+    return {
+        "approves": f"An idea from {old['when']} becomes a decision. The idea: {o} The decision: {n}",
+        "replaces": f"An earlier item is replaced. Before ({old['when']}): {o} Now: {n}",
+        "reaffirms": f"An earlier decision is restated unchanged: {o}",
+        "rejects": f"An earlier item is turned down or dropped: {o}",
+        "defers": f"An earlier decision is put on hold: {o}",
+        "continues": f"New work continues something from {old['when']}. Earlier: {o} New: {n}",
+        "resolves": f"A risk is closed: {o}",
+        "completes": f"{old['owner']}'s task is reported done: {o}",
+        "reschedules": f"{old['owner']}'s task moves to {nice_date(value) if value else '?'}: {o}",
+        "reassigns": f"{old['owner']}'s task goes to {names.get(value, value)}: {o}",
+    }[verb]
 
 
-def build_cards(out, F):
-    """Group a revises/adopts link with the matching status change on the same earlier fact."""
-    changes, cards, used = out["changes"], [], set()
-    for l in out["links"]:
-        ops = [("link", l)]
-        if l["relation"] in ("revises", "adopts"):
-            for i, c in enumerate(changes):
-                if i not in used and c["target"] == l["to"] and c["change"] == "status":
-                    ops.append(("change", c))
-                    used.add(i)
-        cards.append(ops)
-    cards += [[("change", c)] for i, c in enumerate(changes) if i not in used]
-    return cards
+def operations(c, doc):
+    """The rows an approved card writes."""
+    status, rel = EFFECT[c["verb"]]
+    quote = {"doc_id": doc, "quote_start": c["quote_start"], "quote_end": c["quote_end"], "quote": c["quote"]}
+    ops = []
+    if c["target_kind"] in status:
+        ops.append({"type": "event", "fact_kind": c["target_kind"], "fact_id": c["target"], "change": "status",
+                    "new_value": status[c["target_kind"]], "verb": c["verb"], **quote})
+    if c["verb"] in ("reschedules", "reassigns"):
+        ops.append({"type": "event", "fact_kind": "action_item", "fact_id": c["target"],
+                    "change": "due" if c["verb"] == "reschedules" else "owner", "new_value": c["new_value"],
+                    "verb": c["verb"], **quote})
+    if rel and c.get("from"):
+        ops.append({"type": "link", "from_kind": c["from_kind"], "from_id": c["from"], "relation": rel,
+                    "to_kind": c["target_kind"], "to_id": c["target"], **quote})
+    return ops
 
 
-def ingest_doc(conn, run_id, out, people, baseline):
+def ingest_doc(conn, run_id, out, people):
     doc, m = out["doc_id"], out["meeting"]
-    level = m["level"]
     meta, body = load_doc(doc_path(doc))
     cur = conn.cursor()
     cur.execute("SELECT 1 FROM kb.documents WHERE doc_id = %s", (doc,))
@@ -116,141 +134,131 @@ def ingest_doc(conn, run_id, out, people, baseline):
                    VALUES (%s, 'llm_extracted', %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
                 (run_id, pv["generator"], pv["model_id"], pv["prompt_sha"], pv["git_commit"]))
 
-    # 1. meeting, attendance, transcript, chunks
-    cur.execute("INSERT INTO kb.meetings VALUES (%s, %s, %s, %s, %s)",
-                (m["meeting_id"], m["title"], m["date"], m.get("project") or meta["project"], level))
+    # 1-2. project, meeting, attendance, transcript, chunks
+    project_id = project_for(cur, m.get("teams_channel"), m["project"])
+    cur.execute("INSERT INTO kb.meetings VALUES (%s, %s, %s, %s, %s, %s)",
+                (m["meeting_id"], m["title"], m["date"], m.get("teams_channel"), project_id, m["level"]))
     for i, name in enumerate(m["attendees"]):
+        pid, level = people[name]
         cur.execute("INSERT INTO kb.attendance VALUES (%s, %s, %s, %s)",
-                    (m["meeting_id"], people[name], "chair" if i == 0 else "attendee", level))
-    cur.execute("INSERT INTO kb.documents (doc_id, meeting_id, title, doc_type, held_on, classification, body) "
-                "VALUES (%s, %s, %s, 'transcript', %s, %s, %s)", (doc, m["meeting_id"], m["title"], m["date"], level, body))
+                    (m["meeting_id"], pid, "chair" if i == 0 else "attendee", level))
+    cur.execute("INSERT INTO kb.documents (doc_id, meeting_id, title, doc_type, held_on, body) "
+                "VALUES (%s, %s, %s, 'transcript', %s, %s)", (doc, m["meeting_id"], m["title"], m["date"], body))
     chunks = make_chunks(doc, body, out["segments"])
     for cid, n, a, b, title, text in chunks:
-        cur.execute("INSERT INTO kb.chunks (chunk_id, doc_id, meeting_id, ordinal, char_start, char_end, segment_title, "
-                    "body, classification) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (cid, doc, m["meeting_id"], n, a, b, title, text, level))
+        cur.execute("INSERT INTO kb.chunks (chunk_id, doc_id, meeting_id, ordinal, char_start, char_end, segment_title, body) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)", (cid, doc, m["meeting_id"], n, a, b, title, text))
 
-    # 2. new facts
-    cur.execute("SELECT lower(name), topic_id FROM kb.topics")
-    topics = dict(cur.fetchall())
-    cur.execute("SELECT coalesce(max(substr(topic_id, 2)::int), 0) FROM kb.topics")
-    next_topic = cur.fetchone()[0] + 1
+    # 3. new facts, with embeddings
+    facts = out["facts"]
+    vectors = embed([f.get("summary") or f.get("task") or f.get("description") for f in facts], "search_document") if facts else []
     counts = {"decision": 0, "action_item": 0, "risk": 0}
-    for f in out["facts"]:
-        if f["topic"].lower() not in topics:
-            tid = f"T{next_topic}"
-            next_topic += 1
-            cur.execute("INSERT INTO kb.topics VALUES (%s, %s, '{}', %s, %s, 'llm_extracted')", (tid, f["topic"], level, run_id))
-            topics[f["topic"].lower()] = tid
-        common = (m["meeting_id"], topics[f["topic"].lower()])
-        tail = (doc, f["quote_start"], f["quote_end"], f["quote"], level, run_id)
+    for f, v in zip(facts, vectors):
+        pid = project_id if f["project"] == m["project"] else project_for(cur, None, f["project"])
+        tail = (f["doc"], f["quote_start"], f["quote_end"], f["quote"], vec(v), run_id)
         if f["kind"] == "decision":
-            cur.execute("INSERT INTO kb.decisions VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')",
-                        (f["id"], *common, f["summary"], f["status"], people.get(f.get("proposed_by")), *tail))
+            cur.execute("""INSERT INTO kb.decisions (decision_id, meeting_id, project_id, summary, initial_status, proposed_by,
+                             doc_id, quote_start, quote_end, quote, embedding, run_id, provenance)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')""",
+                        (f["id"], m["meeting_id"], pid, f["summary"], f["status"],
+                         people[f["proposed_by"]][0] if f.get("proposed_by") else None, *tail))
         elif f["kind"] == "action_item":
-            cur.execute("INSERT INTO kb.action_items VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')",
-                        (f["id"], *common, people[f["owner"]], f["task"], f["due"], *tail))
+            cur.execute("""INSERT INTO kb.action_items (action_id, meeting_id, project_id, owner_id, task, initial_due,
+                             doc_id, quote_start, quote_end, quote, embedding, run_id, provenance)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')""",
+                        (f["id"], m["meeting_id"], pid, people[f["owner"]][0], f["task"], f["due"], *tail))
         else:
-            cur.execute("INSERT INTO kb.risks VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')",
-                        (f["id"], *common, people.get(f.get("raised_by")), f["description"], f["severity"],
-                         f.get("mitigation"), *tail))
+            cur.execute("""INSERT INTO kb.risks (risk_id, meeting_id, project_id, raised_by, description, severity, mitigation,
+                             doc_id, quote_start, quote_end, quote, embedding, run_id, provenance)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')""",
+                        (f["id"], m["meeting_id"], pid, people[f["raised_by"]][0] if f.get("raised_by") else None,
+                         f["description"], f["severity"], f.get("mitigation"), *tail))
         counts[f["kind"]] += 1
 
-    # 3. review cards for anything touching earlier facts
-    cur.execute("INSERT INTO review.runs (doc_id, model_id, state) VALUES (%s, %s, 'awaiting_review') RETURNING run_id",
-                (doc, pv["model_id"]))
+    # 4. one card per change to an earlier fact; applied at once unless flagged
+    cur.execute("INSERT INTO review.runs (doc_id, model_id) VALUES (%s, %s) RETURNING run_id", (doc, pv["model_id"]))
     review_run = cur.fetchone()[0]
-    ids = {x["to"] for x in out["links"]} | {x["from"] for x in out["links"]} | {x["target"] for x in out["changes"]}
-    F = {i: fact_view(cur, i) for i in ids}
-    n_cards = 0
-    for ops in build_cards(out, F):
-        primary = ops[0][1]
-        old_id = primary.get("to") or primary["target"]
-        old = F[old_id]
-        new_speaker, new_ts = speaker_at(body, primary["quote_start"])
-        apply = []
-        for kind, x in ops:
-            if kind == "change":
-                apply.append({"type": "change", "fact_kind": F[x["target"]]["kind"], "fact_id": x["target"],
-                              "change": x["change"], "new_value": x["new_value"], "reason": x.get("reason"),
-                              "doc_id": doc, "quote_start": x["quote_start"], "quote_end": x["quote_end"],
-                              "quote": x["quote"], "classification": x["level"]})
-            else:
-                apply.append({"type": "link", "from_kind": x["from_kind"], "from_id": x["from"], "relation": x["relation"],
-                              "to_kind": x["to_kind"], "to_id": x["to"], "doc_id": doc, "quote_start": x["quote_start"],
-                              "quote_end": x["quote_end"], "quote": x["quote"], "classification": x["level"]})
-        revises = primary.get("relation") == "revises"
-        display = {"new_meeting": f"{m['title']}, {nice_date(m['date'])}", "meeting_level": level, "new_speaker": new_speaker, "new_time": new_ts,
-                   "old_meeting": old["meeting"], "old_speaker": old["speaker"],
-                   "reason": next((x.get("reason") for _, x in ops if x.get("reason") and not x.get("derived")), None),
-                   "choices": ["approved", "kept_separate", "rejected"] if revises else ["approved", "rejected"]}
-        level_card = strictest(*(a["classification"] for a in apply))
-        state = "approved" if baseline else "pending"
-        cur.execute("""INSERT INTO review.cards (run_id, meeting_id, headline, new_quote, old_quote, old_meeting_id,
-                         operation, classification, state, reviewer, note, decided_at)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CASE WHEN %s THEN now() END)
+    names = {pid: name for name, (pid, _) in people.items()}
+    new_by_id = {f["id"]: {"text": f.get("summary") or f.get("task") or f.get("description")} for f in facts}
+    n_auto = n_pending = 0
+    for c in out["changes"]:
+        old = fact_view(cur, c["target_kind"], c["target"])
+        cur.execute("""SELECT 1 FROM kb.fact_events e JOIN kb.meetings x USING (meeting_id)
+                       WHERE e.fact_kind = %s AND e.fact_id = %s AND x.held_on > %s AND e.revoked_at IS NULL""",
+                    (c["target_kind"], c["target"], m["date"]))
+        flags = c["flags"] + (["changed_later"] if cur.fetchone() else [])
+        speaker, ts = speaker_at(body, c["quote_start"])
+        display = {"new_meeting": f"{m['title']}, {nice_date(m['date'])}", "new_speaker": speaker, "new_time": ts,
+                   "old_meeting": old["meeting"], "old_speaker": old["speaker"], "about": c.get("about"),
+                   "flags": [FLAG_WORDS[f] for f in flags],
+                   "choices": ["approved", "kept_separate", "rejected"] if c["verb"] == "replaces" else ["approved", "rejected"]}
+        state = "pending" if flags else "auto_approved"
+        cur.execute("""INSERT INTO review.cards (run_id, meeting_id, target_kind, target_id, verb, headline, new_quote,
+                         old_quote, old_meeting_id, flags, operation, state, reviewer, decided_at)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CASE WHEN %s THEN now() END)
                        RETURNING review_id""",
-                    (review_run, m["meeting_id"], headline(ops[0], F), primary["quote"], old["quote"], old["meeting_id"],
-                     Jsonb({"apply": apply, "display": display, "run_id": run_id}), level_card, state,
-                     BASELINE_REVIEWER if baseline else None,
-                     "Approved in bulk to build the starting state; no person reviewed it." if baseline else None, baseline))
+                    (review_run, m["meeting_id"], c["target_kind"], c["target"], c["verb"],
+                     headline(c["verb"], old, new_by_id.get(c.get("from")), c.get("new_value"), names),
+                     c["quote"], old["quote"], old["meeting_id"], flags,
+                     Jsonb({"apply": operations(c, doc), "display": display, "run_id": run_id}), state,
+                     None if flags else "auto_rule", not flags))
         card_id = cur.fetchone()[0]
-        if baseline:
-            apply_card(cur, card_id, provenance="llm_extracted")
-        n_cards += 1
-    if baseline or not n_cards:
-        cur.execute("UPDATE review.runs SET state = 'applied' WHERE run_id = %s", (review_run,))
+        if flags:
+            n_pending += 1
+        else:
+            apply_card(cur, card_id, provenance="auto_rule")
+            n_auto += 1
+    close_run_if_done(cur, review_run=review_run)
     conn.commit()
-    print(f"{doc} ({level}): {len(chunks)} chunks, {counts['decision']} decisions, {counts['action_item']} action items, "
-          f"{counts['risk']} risks added; {n_cards} review cards " + ("applied as baseline" if baseline else "waiting for review"))
+    print(f"{doc}: {len(chunks)} chunks; {counts['decision']} decisions, {counts['action_item']} action items, "
+          f"{counts['risk']} risks added; {n_auto} changes applied automatically, {n_pending} waiting for review")
 
 
 def apply_card(cur, card_id, provenance):
-    """Write an approved card's changes. Runs as ingest_writer. Safe to call twice."""
+    """Write an approved card's rows. Runs as ingest_writer. Safe to call twice."""
     cur.execute("SELECT operation, meeting_id, state, applied_at FROM review.cards WHERE review_id = %s", (card_id,))
     op, meeting_id, state, applied_at = cur.fetchone()
-    if state != "approved" or applied_at:
+    if state not in ("approved", "auto_approved") or applied_at:
         return False
     for a in op["apply"]:
-        if a["type"] == "change":
-            cur.execute("""INSERT INTO kb.fact_events (fact_kind, fact_id, change, new_value, reason, meeting_id, doc_id,
-                             quote_start, quote_end, quote, classification, run_id, provenance, review_id)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                        (a["fact_kind"], a["fact_id"], a["change"], a["new_value"], a["reason"], meeting_id, a["doc_id"],
-                         a["quote_start"], a["quote_end"], a["quote"], a["classification"], op["run_id"], provenance, card_id))
+        if a["type"] == "event":
+            cur.execute("""INSERT INTO kb.fact_events (fact_kind, fact_id, change, new_value, verb, meeting_id, doc_id,
+                             quote_start, quote_end, quote, run_id, provenance, review_id)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                        (a["fact_kind"], a["fact_id"], a["change"], a["new_value"], a["verb"], meeting_id, a["doc_id"],
+                         a["quote_start"], a["quote_end"], a["quote"], op["run_id"], provenance, card_id))
         else:
             cur.execute("""INSERT INTO kb.fact_links (from_kind, from_id, relation, to_kind, to_id, meeting_id, doc_id,
-                             quote_start, quote_end, quote, classification, run_id, provenance, review_id)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
+                             quote_start, quote_end, quote, run_id, provenance, review_id)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
                         (a["from_kind"], a["from_id"], a["relation"], a["to_kind"], a["to_id"], meeting_id, a["doc_id"],
-                         a["quote_start"], a["quote_end"], a["quote"], a["classification"], op["run_id"], provenance, card_id))
+                         a["quote_start"], a["quote_end"], a["quote"], op["run_id"], provenance, card_id))
     cur.execute("UPDATE review.cards SET applied_at = now() WHERE review_id = %s", (card_id,))
-    close_run_if_done(cur, card_id)
+    close_run_if_done(cur, card_id=card_id)
     return True
 
 
-def close_run_if_done(cur, card_id):
+def close_run_if_done(cur, card_id=None, review_run=None):
     """Mark the meeting's review run applied once no card in it is still pending."""
-    cur.execute("""UPDATE review.runs r SET state = 'applied' FROM review.cards c
-                   WHERE c.review_id = %s AND r.run_id = c.run_id
+    cur.execute("""UPDATE review.runs r SET state = 'applied'
+                   WHERE r.run_id = coalesce(%s, (SELECT run_id FROM review.cards WHERE review_id = %s))
                      AND NOT EXISTS (SELECT 1 FROM review.cards p WHERE p.run_id = r.run_id AND p.state = 'pending')""",
-                (card_id,))
+                (review_run, card_id))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--docs", required=True, help="comma-separated, e.g. D1,D2")
-    ap.add_argument("--baseline", action="store_true", help="auto-approve review cards (building history only)")
     args = ap.parse_args()
     run_dir = ROOT / "extraction" / "runs" / args.run
     with connect("ingest_writer") as conn:
         cur = conn.cursor()
-        cur.execute("SELECT name, person_id FROM kb.people")
-        people = dict(cur.fetchall())
-        for doc in sorted(args.docs.split(","), key=lambda d: int(d[1:])):
+        cur.execute("SELECT name, person_id, level FROM kb.people")
+        people = {n: (p, lv) for n, p, lv in cur.fetchall()}
+        for doc in args.docs.split(","):
             out = json.loads((run_dir / f"{doc}.json").read_text())
-            ingest_doc(conn, args.run, out, people, args.baseline)
+            ingest_doc(conn, args.run, out, people)
 
 
 if __name__ == "__main__":
