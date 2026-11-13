@@ -1,19 +1,20 @@
-"""Extract facts from meeting transcripts with Claude Sonnet 5.5 on Bedrock, gated on verbatim quotes.
+"""Extract facts from one meeting transcript with Claude Sonnet 5.5 on Bedrock, gated on verbatim quotes.
 
-Run:  uv run python poc/extract.py                      # all transcripts, in date order, new run
-      uv run python poc/extract.py --run RUN --docs D6  # add one meeting to an existing run (live ingest)
+Run:  uv run python poc/extract.py --run demo --docs D5      (earlier meetings must already be ingested)
 
-How it works, per transcript (processed in date order so earlier meetings are context for later ones):
-1. Base pass. The model reads the whole transcript plus the open state of earlier meetings, limited to
-   facts at or below this transcript's level. It returns new facts, changes to earlier facts, links,
-   and topic segments, each with a verbatim quote.
-2. Up-level passes. For each higher level that has earlier facts, a second call sees only those facts and
-   may return only changes and links that touch them. Results are stamped at that higher level, so
-   restricted context never flows into a lower-level row.
-3. Gate. Every quote must be an exact substring of the transcript, people must be in the directory,
-   dates must be ISO, targets must exist. Failures go back to the model once; anything still failing
-   is dropped and listed under `rejected`.
-Output: extraction/runs/<run>/<doc>.json (with a provenance block) and raw.jsonl (every model call).
+Two passes, so the model that writes summaries never sees an earlier fact:
+1. Read. The model sees only this transcript (plus the people directory and project names). It returns
+   the meeting's new facts, one subject each, and REFERENCES: statements that act on something from an
+   earlier meeting ("Ana's cost estimate is done", "we expand from ten to twenty dealers"), each with a
+   verb (approves, replaces, completes, ...) and a short description of the earlier thing.
+2. Match. For each reference, Postgres finds candidate earlier facts: current facts in the same project,
+   ranked by embedding similarity, read through EACH ATTENDEE'S OWN LOGIN, so row-level security limits
+   the candidates to what someone in the room could see. One small call picks candidate ids (ids only,
+   no new text), says whether it is confident, and names current decisions a new decision contradicts.
+Gate (code, not the model): quotes must be exact substrings of the transcript, people must be in the
+directory, dates must be real, matched ids must come from that reference's candidate list.
+Output: extraction/runs/<run>/<doc>.json and raw.jsonl (every model call). The run files hold earlier
+facts' wording from pass 2; they are local working files, not shown to anyone.
 """
 import argparse
 import datetime as dt
@@ -24,82 +25,103 @@ import subprocess
 import sys
 import time
 
-import boto3
-from botocore.config import Config
-
-from common import RANK, ROOT, TURN, load_doc, strictest
+from common import RANK, ROOT, TURN, bedrock, connect, embed, load_doc, vec
 
 MODEL_ID = "us.anthropic.claude-sonnet-5-5"
-PROFILE, REGION = "gdsdev", "us-east-1"
+KINDS = ("decision", "action_item", "risk")
 
-SYSTEM = """You extract the record of a leadership meeting from its transcript.
+# verb -> (kinds of earlier fact it may act on, whether it needs a new fact of this meeting as "from")
+VERBS = {
+    "approves": ({"decision"}, True), "replaces": (set(KINDS), True), "reaffirms": ({"decision"}, True),
+    "rejects": ({"decision", "action_item"}, False), "defers": ({"decision"}, False),
+    "continues": ({"action_item"}, True), "resolves": ({"risk"}, False), "completes": ({"action_item"}, False),
+    "reschedules": ({"action_item"}, False), "reassigns": ({"action_item"}, False),
+}
 
-Record only what THIS meeting establishes:
+READ = """You extract the record of a leadership meeting from its transcript. You see only this transcript.
+
+Record what THIS meeting establishes for the people in it:
 - decisions: something the meeting decided (status "decided"), or an idea someone proposed that was NOT
-  decided (status "proposed", with proposed_by). A meeting where nothing is decided has only proposals.
-  A recommendation the meeting agrees to send upward is a decision of this meeting. A rule or default the
-  chair states as settled ("the default is ...") is a decision.
+  decided (status "proposed", with proposed_by). ONE SUBJECT PER DECISION: if one statement settles several
+  things (for example pilot size, launch date and platform), record one decision for each thing. A decision
+  relayed to this audience from another meeting ("the CEO approved ...") is a decision of this meeting:
+  this is how it reaches them.
 - action_items: a task with a named owner and a due date. Resolve spoken dates to YYYY-MM-DD using the
   meeting date. Owner is one person from the directory.
 - risks: a risk someone raised and the meeting logged, with severity (low|medium|high), who raised it and
   the mitigation if stated.
-- changes: a change THIS meeting makes to an earlier fact listed under EARLIER FACTS: an action reported
-  done (status done), an action dropped (status dropped), a due date moved (due YYYY-MM-DD), a decision
-  replaced by a new one or a proposal adopted (status revised), a decision withdrawn with no replacement
-  (status scrapped), a risk closed (status closed).
-- links: how a new decision relates to an earlier fact: revises (changes any part of it: a number, range,
-  scope or date, including narrowing a range to one value),
-  adopts (turns an earlier proposal into a decision), confirms (makes final what an earlier meeting only
-  recommended, unchanged), follows_up (a new action continues earlier work). When you link revises or
-  adopts, also record the matching change (status revised) on the earlier fact.
+- references: each time this meeting acts on something from an EARLIER meeting. Give:
+    earlier_kind  decision, action_item or risk
+    about         the earlier thing in plain words with its key numbers, e.g. "proposal to start with a
+                  pilot of ten dealers", "Ana's rough year-one cost estimate"
+    verb          one of:
+      approves    an earlier proposal becomes a decision (from = the new decision here)
+      replaces    a new decision or task here changes an earlier one's content: a number, date or scope
+                  (from = the new fact here)
+      reaffirms   an earlier decision is restated unchanged (from = the new decision here)
+      rejects     an earlier proposal or decision is turned down or dropped, or an earlier task is dropped
+      defers      an earlier decision is postponed with no new decision
+      continues   a new task here carries earlier work forward (from = the new task here)
+      resolves    an earlier risk is closed
+      completes   an earlier task is reported done
+      reschedules an earlier task's due date moves (new_due, YYYY-MM-DD)
+      reassigns   an earlier task gets a new owner (new_owner, from the directory)
+    from          the ref of the new fact in this meeting, when the verb needs one
+    vague         true if the statement is hedged ("probably", "let's see") or states no clear outcome
+    quote         the statement
+  Do not create a reference for something first said in this meeting.
 - segments: split the meeting into its agenda topics; give the timestamp of the first turn of each and a
   short title.
 
-Do not record: facts merely reported from another meeting (a readout or recap of what was decided
-elsewhere), small talk, or restatements. One fact per thing, even if it is said several times; quote the
+Do not record small talk or restatements. One fact per thing, even if it is said several times; quote the
 clearest statement (usually the chair's).
 
 Quotes: copy 1 to 3 consecutive sentences EXACTLY as written in a single speaker turn, character for
 character, without the timestamp or speaker name. No paraphrase, no ellipsis, no joined fragments.
 
-Write summaries, tasks and descriptions in plain English, one sentence, with the key numbers.
-Topics: reuse a name from KNOWN TOPICS when it fits, otherwise name a new one (2 to 5 words).
-Refer to earlier facts only by their ids from EARLIER FACTS. Give each new fact a short ref (d1, a1, r1,
-...); a link's "from" is either such a ref or an EARLIER FACTS id, never an id you invent. Call the tool exactly once with everything."""
+Write summaries, tasks and descriptions in plain English, one sentence, with the key numbers, using only
+what is said in this transcript. Give each new fact a short ref (d1, a1, r1, ...). If a fact belongs to a
+different project from the list than the meeting's own, give that project's name. Call the tool once."""
 
-UPLEVEL = """You already extracted this meeting's record. Now you also see HIGHER-CLEARANCE EARLIER FACTS that
-were not shown before. Return ONLY changes and links that involve at least one of those facts and that
-this meeting's transcript clearly establishes (for example a new decision here that revises or adopts one
-of them, or an action among them reported done). Links may point from the new facts listed under THIS
-MEETING'S NEW FACTS, using their ids exactly as listed. Same quote rules. If nothing applies, return empty lists."""
+MATCH = """You match statements from a new meeting to facts recorded in earlier meetings.
+
+For each REFERENCE, pick the CANDIDATES it acts on, by id. Several candidates can be versions of the same
+thing (for example an earlier proposal and the later decision that approved it); pick every version the
+statement acts on. Pick none if no candidate fits. Set confident=false if you are unsure which candidate is
+meant, or the match is a guess.
+
+For each NEW DECISION, list candidate decisions it contradicts (same subject, different content) that it
+does not explicitly replace, or none.
+
+Return ids only. Call the tool once."""
 
 QUOTE = {"type": "string", "description": "verbatim from one speaker turn"}
 STR = {"type": "string"}
-CHANGES = {"type": "array", "items": {"type": "object", "required": ["target", "change", "new_value", "quote"],
-           "properties": {"target": STR, "change": {"enum": ["status", "due"]}, "new_value": STR,
-                          "reason": STR, "quote": QUOTE}}}
-LINKS = {"type": "array", "items": {"type": "object", "required": ["from", "relation", "to", "quote"],
-         "properties": {"from": STR, "relation": {"enum": ["revises", "adopts", "confirms", "follows_up"]},
-                        "to": STR, "quote": QUOTE}}}
-SCHEMA = {"type": "object", "required": ["segments", "decisions", "action_items", "risks", "changes", "links"],
-          "properties": {
+READ_SCHEMA = {"type": "object", "required": ["segments", "decisions", "action_items", "risks", "references"],
+               "properties": {
     "segments": {"type": "array", "items": {"type": "object", "required": ["start", "title"],
                  "properties": {"start": {"type": "string", "description": "HH:MM:SS"}, "title": STR}}},
-    "decisions": {"type": "array", "items": {"type": "object", "required": ["ref", "summary", "status", "topic", "quote"],
+    "decisions": {"type": "array", "items": {"type": "object", "required": ["ref", "summary", "status", "quote"],
                   "properties": {"ref": STR, "summary": STR, "status": {"enum": ["decided", "proposed"]},
-                                 "proposed_by": STR, "topic": STR, "quote": QUOTE}}},
-    "action_items": {"type": "array", "items": {"type": "object",
-                     "required": ["ref", "owner", "task", "due", "topic", "quote"],
-                     "properties": {"ref": STR, "owner": STR, "task": STR, "due": STR, "topic": STR, "quote": QUOTE}}},
-    "risks": {"type": "array", "items": {"type": "object",
-              "required": ["ref", "description", "severity", "raised_by", "topic", "quote"],
+                                 "proposed_by": STR, "project": STR, "quote": QUOTE}}},
+    "action_items": {"type": "array", "items": {"type": "object", "required": ["ref", "owner", "task", "due", "quote"],
+                     "properties": {"ref": STR, "owner": STR, "task": STR, "due": STR, "project": STR, "quote": QUOTE}}},
+    "risks": {"type": "array", "items": {"type": "object", "required": ["ref", "description", "severity", "quote"],
               "properties": {"ref": STR, "description": STR, "severity": {"enum": ["low", "medium", "high"]},
-                             "raised_by": STR, "mitigation": STR, "topic": STR, "quote": QUOTE}}},
-    "changes": CHANGES, "links": LINKS}}
-UPLEVEL_SCHEMA = {"type": "object", "required": ["changes", "links"], "properties": {"changes": CHANGES, "links": LINKS}}
-STATUS_VALUES = {"decision": {"revised", "scrapped", "decided"}, "action_item": {"done", "dropped", "open"},
-                 "risk": {"closed", "open"}}
-PROMPT_SHA = hashlib.sha256((SYSTEM + UPLEVEL + json.dumps(SCHEMA, sort_keys=True)).encode()).hexdigest()[:12]
+                             "raised_by": STR, "mitigation": STR, "project": STR, "quote": QUOTE}}},
+    "references": {"type": "array", "items": {"type": "object",
+                   "required": ["earlier_kind", "about", "verb", "vague", "quote"],
+                   "properties": {"earlier_kind": {"enum": list(KINDS)}, "about": STR, "verb": {"enum": list(VERBS)},
+                                  "from": STR, "new_due": STR, "new_owner": STR, "vague": {"type": "boolean"},
+                                  "quote": QUOTE}}}}}
+MATCH_SCHEMA = {"type": "object", "required": ["matches", "conflicts"], "properties": {
+    "matches": {"type": "array", "items": {"type": "object", "required": ["reference", "targets", "confident"],
+                "properties": {"reference": {"type": "integer"}, "targets": {"type": "array", "items": STR},
+                               "confident": {"type": "boolean"}}}},
+    "conflicts": {"type": "array", "items": {"type": "object", "required": ["decision", "conflict_with"],
+                  "properties": {"decision": STR, "conflict_with": {"type": "array", "items": STR}}}}}}
+PROMPT_SHA = hashlib.sha256((READ + MATCH + json.dumps([READ_SCHEMA, MATCH_SCHEMA], sort_keys=True)).encode()).hexdigest()[:12]
+TOP_K = 5
 
 
 def load_people():
@@ -108,85 +130,31 @@ def load_people():
             for m in re.finditer(r"\('(P\d+)',\s*'([^']+)',\s*'([^']+)',\s*'(\w+)'", sql)}
 
 
-# ---------- state from earlier docs in the run ----------
-
-def run_state(run_dir, doc):
-    """All facts from earlier docs in this run (doc numbers are chronological), with their changes."""
-    facts, events = {}, []
-    for p in sorted(run_dir.glob("D*.json"), key=lambda p: int(p.stem[1:])):
-        o = json.loads(p.read_text())
-        if int(o["doc_id"][1:]) >= int(doc[1:]):
-            continue
-        for f in o["facts"]:
-            facts[f["id"]] = {**f, "meeting_title": o["meeting"]["title"], "meeting_date": o["meeting"]["date"]}
-        events += o["changes"]
-    return facts, events
-
-
-def current(fact, events, max_rank):
-    """Status and due after visible changes (a change stamped above max_rank is not visible)."""
-    status = fact.get("status") or "open"
-    due = fact.get("due")
-    for e in events:
-        if e["target"] == fact["id"] and RANK[e["level"]] <= max_rank:
-            if e["change"] == "status":
-                status = e["new_value"]
-            else:
-                due = e["new_value"]
-    return status, due
-
-
-def describe(f, status, due):
-    head = f"{f['id']} [{f['kind']}, {f['meeting_title']} {f['meeting_date']}, status {status}]"
-    if f["kind"] == "decision":
-        return f"{head} {f['summary']}" + (f" (proposed by {f['proposed_by']})" if f.get("proposed_by") else "")
-    if f["kind"] == "action_item":
-        return f"{head} {f['owner']}: {f['task']} (due {due})"
-    return f"{head} {f['severity']} risk raised by {f.get('raised_by')}: {f['description']}"
-
-
-def context_block(facts, events, lo, hi):
-    """Open earlier facts whose level rank is in (lo, hi]. Closed ones are omitted (open state only)."""
-    lines, topics = [], set()
-    for f in facts.values():
-        if lo < RANK[f["level"]] <= hi:
-            status, due = current(f, events, hi)
-            if status in ("revised", "scrapped", "done", "dropped", "closed"):
-                continue
-            lines.append(describe(f, status, due))
-            topics.add(f["topic"])
-    return lines, sorted(topics)
-
-
 # ---------- model calls ----------
 
 class Model:
     def __init__(self, raw_path):
-        session = boto3.Session(profile_name=PROFILE, region_name=REGION)
-        self.client = session.client("bedrock-runtime", config=Config(read_timeout=900, retries={"max_attempts": 4}))
         self.raw = raw_path.open("a", encoding="utf-8")
 
     def call(self, system, messages, schema, label):
-        tool = {"toolSpec": {"name": "record_meeting", "description": "Record the extracted meeting facts.",
-                             "inputSchema": {"json": schema}}}
+        tool = {"toolSpec": {"name": "record", "description": "Record the result.", "inputSchema": {"json": schema}}}
         t0 = time.time()
-        for attempt in range(2):
-            r = self.client.converse(modelId=MODEL_ID, system=[{"text": system}], messages=messages,
-                                     toolConfig={"tools": [tool]},  # Sonnet 5.5 rejects a forced toolChoice
-                                     inferenceConfig={"maxTokens": 32000})  # temperature is rejected by Sonnet 5.5
+        for _ in range(2):
+            r = bedrock().converse(modelId=MODEL_ID, system=[{"text": system}], messages=messages,
+                                   toolConfig={"tools": [tool]},  # Sonnet 5.5 rejects a forced toolChoice
+                                   inferenceConfig={"maxTokens": 32000})  # and rejects temperature
             msg = r["output"]["message"]
             use = next((c["toolUse"] for c in msg["content"] if "toolUse" in c), None)
             if use:
                 break
-            messages = messages + [msg, {"role": "user", "content": [{"text": "Call the record_meeting tool now."}]}]
+            messages = messages + [msg, {"role": "user", "content": [{"text": "Call the record tool now."}]}]
         else:
             raise RuntimeError(f"{label}: model did not call the tool ({r['stopReason']})")
         self.raw.write(json.dumps({"label": label, "at": dt.datetime.now().isoformat(timespec="seconds"),
                                    "seconds": round(time.time() - t0, 1), "usage": r["usage"],
                                    "stop": r["stopReason"], "output": use["input"]}, ensure_ascii=False) + "\n")
         self.raw.flush()
-        print(f"  {label}: {r['usage']['inputTokens']} in / {r['usage']['outputTokens']} out, "
-              f"{time.time() - t0:.0f}s, stop={r['stopReason']}")
+        print(f"  {label}: {r['usage']['inputTokens']} in / {r['usage']['outputTokens']} out, {time.time() - t0:.0f}s")
         return msg, use
 
 
@@ -198,15 +166,14 @@ def ask(model, system, user_text, schema, label, check):
     if errors:
         messages += [msg, {"role": "user", "content": [{"toolResult": {
             "toolUseId": use["toolUseId"], "status": "error",
-            "content": [{"text": "These items failed validation. Call the tool again with the COMPLETE record, "
-                                 "fixing them (copy quotes exactly from one turn) or leaving them out:\n- "
-                                 + "\n- ".join(e for _, e in errors)}]}}]}]
+            "content": [{"text": "These items failed validation. Call the tool again with the COMPLETE result, "
+                                 "fixing them or leaving them out:\n- " + "\n- ".join(e for _, e in errors)}]}}]}]
         msg, use = model.call(system, messages, schema, label + " retry")
         out, errors = check(use["input"])
     return out, [{"item": item, "error": e} for item, e in errors]
 
 
-# ---------- gate ----------
+# ---------- gates ----------
 
 def iso_date(s):
     try:
@@ -215,7 +182,8 @@ def iso_date(s):
         return False
 
 
-def make_gate(body, people, known_ids, new_refs_ok, segments_ok=True):
+def read_gate(body, people):
+    """Pass 1: quotes verbatim, people in the directory, real dates, references well formed."""
     def locate(q):
         q = (q or "").strip()
         i = body.find(q) if len(q) >= 12 else -1
@@ -223,143 +191,210 @@ def make_gate(body, people, known_ids, new_refs_ok, segments_ok=True):
 
     def person(name, required):
         if not name:
-            return None if not required else "missing person"
+            return "missing person" if required else None
         return None if name in people else f"unknown person {name!r}"
 
     def check(data):
-        out, errors = {k: [] for k in ("segments", "decisions", "action_items", "risks", "changes", "links")}, []
-        refs = set()
-        for kind in ("decisions", "action_items", "risks"):
-            for it in data.get(kind, []):
+        out, errors = {"segments": [], "decisions": [], "action_items": [], "risks": [], "references": []}, []
+        refs = {}
+        for key, kind in (("decisions", "decision"), ("action_items", "action_item"), ("risks", "risk")):
+            for it in data.get(key, []):
                 span, err = locate(it.get("quote")), None
                 if not span:
-                    err = f"{kind} {it.get('ref')}: quote not found verbatim: {it.get('quote', '')[:80]!r}"
-                elif kind == "action_items":
-                    err = person(it.get("owner"), True)
-                    if not err and not iso_date(it.get("due")):
-                        err = f"due {it.get('due')!r} is not YYYY-MM-DD"
-                elif kind == "risks":
+                    err = f"quote not found verbatim: {it.get('quote', '')[:80]!r}"
+                elif key == "action_items":
+                    err = person(it.get("owner"), True) or (None if iso_date(it.get("due")) else
+                                                            f"due {it.get('due')!r} is not a real YYYY-MM-DD date")
+                elif key == "risks":
                     err = person(it.get("raised_by"), False)
-                elif kind == "decisions":
+                else:
                     err = person(it.get("proposed_by"), it.get("status") == "proposed")
                 if err:
-                    errors.append((it, err if err.startswith(kind) else f"{kind} {it.get('ref')}: {err}"))
+                    errors.append((it, f"{key} {it.get('ref')}: {err}"))
                 else:
-                    out[kind].append({**it, "quote_start": span[0], "quote_end": span[1]})
-                    refs.add(it["ref"])
-        for it in data.get("changes", []):
-            span, tgt = locate(it.get("quote")), known_ids.get(it.get("target"))
-            err = None
-            if not span:
-                err = "quote not found verbatim"
-            elif not tgt:
-                err = f"unknown target {it.get('target')!r}"
-            elif it["change"] == "status" and it["new_value"] not in STATUS_VALUES[tgt]:
-                err = f"status {it['new_value']!r} not valid for a {tgt}"
-            elif it["change"] == "due" and (tgt != "action_item" or not iso_date(it["new_value"])):
-                err = "due change needs an action item and YYYY-MM-DD"
-            if err:
-                errors.append((it, f"change on {it.get('target')}: {err}"))
-            else:
-                out["changes"].append({**it, "quote_start": span[0], "quote_end": span[1]})
-        for it in data.get("links", []):
-            span = locate(it.get("quote"))
-            frm_ok = it.get("from") in known_ids or it.get("from") in (refs | new_refs_ok)
+                    out[key].append({**it, "quote_start": span[0], "quote_end": span[1]})
+                    refs[it["ref"]] = kind
+        for n, it in enumerate(data.get("references", [])):
+            span, verb = locate(it.get("quote")), it.get("verb")
+            kinds, needs_from = VERBS.get(verb, (set(), False))
+            frm = it.get("from")
             err = ("quote not found verbatim" if not span else
-                   f"unknown from {it.get('from')!r}" if not frm_ok else
-                   f"unknown to {it.get('to')!r}" if it.get("to") not in known_ids else None)
+                   f"verb {verb!r} cannot act on a {it.get('earlier_kind')}" if it.get("earlier_kind") not in kinds else
+                   f"verb {verb} needs from = a new fact ref of this meeting" if needs_from and frm not in refs else
+                   f"from {frm!r} is not a new fact ref of this meeting" if frm and frm not in refs else
+                   f"new_due {it.get('new_due')!r} is not a real YYYY-MM-DD date"
+                   if verb == "reschedules" and not iso_date(it.get("new_due")) else
+                   person(it.get("new_owner"), True) if verb == "reassigns" else None)
             if err:
-                errors.append((it, f"link {it.get('from')}>{it.get('to')}: {err}"))
+                errors.append((it, f"reference {n} ({verb}): {err}"))
             else:
-                out["links"].append({**it, "quote_start": span[0], "quote_end": span[1]})
-        if segments_ok:
-            starts = {m[1] for m in TURN.finditer(body)}
-            out["segments"] = [s for s in data.get("segments", []) if s.get("start") in starts]
+                out["references"].append({**it, "quote_start": span[0], "quote_end": span[1]})
+        starts = {m[1] for m in TURN.finditer(body)}
+        out["segments"] = [s for s in data.get("segments", []) if s.get("start") in starts]
         return out, errors
     return check
+
+
+def match_gate(ref_candidates, decision_candidates):
+    """Pass 2: every id must come from the candidate list shown for that item."""
+    def check(data):
+        out, errors = {"matches": {}, "conflicts": {}}, []
+        for m in data.get("matches", []):
+            allowed = ref_candidates.get(m.get("reference"), {})
+            bad = [t for t in m.get("targets", []) if t not in allowed]
+            if bad:
+                errors.append((m, f"reference {m.get('reference')}: {bad} not in its candidates"))
+            else:
+                out["matches"][m["reference"]] = {"targets": m["targets"], "confident": m["confident"]}
+        for c in data.get("conflicts", []):
+            allowed = decision_candidates.get(c.get("decision"), {})
+            bad = [t for t in c.get("conflict_with", []) if t not in allowed]
+            if bad:
+                errors.append((c, f"decision {c.get('decision')}: {bad} not in its candidates"))
+            elif c.get("conflict_with"):
+                out["conflicts"][c["decision"]] = c["conflict_with"]
+        return out, errors
+    return check
+
+
+# ---------- database lookups ----------
+
+def resolve_project(cur, channel, name):
+    """Teams channel first, then name/alias similarity (pg_trgm). Returns (project_id or None, name)."""
+    if channel:
+        cur.execute("SELECT project_id, name FROM kb.projects WHERE teams_channel = %s", (channel,))
+        row = cur.fetchone()
+        if row:
+            return row
+    cur.execute("""SELECT project_id, name FROM kb.projects
+                   WHERE greatest(similarity(name, %(n)s),
+                                  coalesce((SELECT max(similarity(a, %(n)s)) FROM unnest(aliases) a), 0)) >= 0.5
+                   ORDER BY similarity(name, %(n)s) DESC LIMIT 1""", {"n": name})
+    row = cur.fetchone()
+    return row if row else (None, name)
+
+
+CANDIDATES = """
+SELECT f.kind, f.id, f.text, m.title, m.held_on, f.status, p.name, f.due, f.embedding <=> %(v)s::vector AS dist
+FROM (
+    SELECT 'decision' AS kind, d.decision_id AS id, d.summary AS text, d.meeting_id, d.project_id, c.status,
+           NULL::text AS owner, NULL::date AS due, d.embedding
+      FROM kb.decisions d JOIN kb.decisions_current c USING (decision_id) WHERE c.is_current
+    UNION ALL
+    SELECT 'action_item', a.action_id, a.task, a.meeting_id, a.project_id, c.status, c.owner_id, c.due, a.embedding
+      FROM kb.action_items a JOIN kb.action_items_current c USING (action_id) WHERE c.is_current
+    UNION ALL
+    SELECT 'risk', r.risk_id, r.description, r.meeting_id, r.project_id, c.status, NULL, NULL, r.embedding
+      FROM kb.risks r JOIN kb.risks_current c USING (risk_id) WHERE c.is_current
+) f
+JOIN kb.meetings m ON m.meeting_id = f.meeting_id
+LEFT JOIN kb.people p ON p.person_id = f.owner
+WHERE f.kind = ANY(%(kinds)s) AND f.project_id = ANY(%(projects)s) AND f.embedding IS NOT NULL
+ORDER BY dist LIMIT %(k)s"""
+
+
+def lookup(attendee_logins, kinds, projects, vector):
+    """Top candidates visible to ANY attendee, each queried as that attendee's own login (RLS applies)."""
+    best = {}
+    for login in attendee_logins:
+        with connect(login) as conn:
+            cur = conn.cursor()
+            cur.execute(CANDIDATES, {"v": vec(vector), "kinds": list(kinds), "projects": list(projects), "k": TOP_K})
+            for kind, fid, text, title, held, status, owner, due, dist in cur.fetchall():
+                if fid not in best or dist < best[fid]["dist"]:
+                    best[fid] = {"kind": kind, "text": text, "meeting": f"{title} ({held})", "status": status,
+                                 "owner": owner, "due": str(due) if due else None, "dist": dist}
+    return dict(sorted(best.items(), key=lambda kv: kv[1]["dist"])[:TOP_K])
+
+
+def describe(fid, c):
+    extra = (f", owner {c['owner']}, due {c['due']}" if c["owner"] else "")
+    return f"{fid} [{c['kind']}, {c['meeting']}, status {c['status']}{extra}] {c['text']}"
 
 
 # ---------- per document ----------
 
 def extract_doc(model, run_dir, path, people):
     meta, body = load_doc(path)
-    doc, level, rank = meta["doc_id"], meta["classification"], RANK[meta["classification"]]
-    print(f"{doc} {meta['title']} ({level}, {meta['date']}, {len(body.split())} words)")
-    facts, events = run_state(run_dir, doc)
+    doc = meta["doc_id"]
+    print(f"{doc} {meta['title']} ({meta['date']}, {len(body.split())} words)")
+    attendees = meta["attendees"]
+    logins = ["u_" + people[a]["id"].lower() for a in attendees]
+
+    with connect("ingest_writer") as conn:  # project names only
+        cur = conn.cursor()
+        project_id, project_name = resolve_project(cur, meta.get("teams_channel"), meta["project"])
+        cur.execute("SELECT project_id, name FROM kb.projects")
+        all_projects = dict(cur.fetchall())
     directory = "\n".join(f"- {n}, {p['title']}" for n, p in people.items())
-    header = (f"MEETING: {meta['title']}\nDATE: {meta['date']}\nATTENDEES (from the invite): "
-              f"{'; '.join(meta['attendees'])}\n\nDIRECTORY (valid person names):\n{directory}\n\n")
+    header = (f"MEETING: {meta['title']}\nDATE: {meta['date']}\nPROJECT: {project_name}\n"
+              f"ATTENDEES (from the invite): {'; '.join(attendees)}\n\nDIRECTORY (valid person names):\n{directory}\n\n"
+              f"PROJECTS: {', '.join(sorted(set(all_projects.values()) | {project_name}))}\n\n")
 
-    # 1. base pass, context at or below this doc's level
-    lines, topics = context_block(facts, events, -1, rank)
-    known = {f["id"]: f["kind"] for f in facts.values() if RANK[f["level"]] <= rank}
-    user = (header + "KNOWN TOPICS:\n" + ("\n".join(f"- {t}" for t in topics) or "(none yet)") +
-            "\n\nEARLIER FACTS (still open):\n" + ("\n".join(lines) or "(none, this is the first meeting)") +
-            f"\n\nTRANSCRIPT:\n{body}")
-    base, rejected = ask(model, SYSTEM, user, SCHEMA, f"{doc} base", make_gate(body, people, known, set()))
+    # 1. Read: transcript only.
+    read, rejected = ask(model, READ, header + f"TRANSCRIPT:\n{body}", READ_SCHEMA, f"{doc} read", read_gate(body, people))
 
-    new_facts, ref_to_id = [], {}
-    kinds = {"decisions": ("decision", "DE"), "action_items": ("action_item", "A"), "risks": ("risk", "R")}
-    for key, (kind, prefix) in kinds.items():
-        for n, it in enumerate(base[key], 1):
+    facts, ref_to_id = [], {}
+    for key, kind, prefix in (("decisions", "decision", "DE"), ("action_items", "action_item", "A"), ("risks", "risk", "R")):
+        for n, it in enumerate(read[key], 1):
             fid = f"{doc}-{prefix}{n}"
             ref_to_id[it["ref"]] = fid
-            f = {"id": fid, "kind": kind, "doc": doc, "level": level, **{k: v for k, v in it.items() if k != "ref"}}
-            if kind == "decision":
-                f["status"] = it["status"]
-            new_facts.append(f)
-    all_kinds = {**{f["id"]: f["kind"] for f in facts.values()}, **{f["id"]: f["kind"] for f in new_facts}}
-    lvl_of = {**{f["id"]: f["level"] for f in facts.values()}, **{f["id"]: level for f in new_facts}}
+            facts.append({"id": fid, "kind": kind, "doc": doc, **{k: v for k, v in it.items() if k != "ref"},
+                          "project": it.get("project") or project_name})
+    by_id = {f["id"]: f for f in facts}
 
-    def stamp_changes(items, floor):
-        return [{**c, "doc": doc, "level": strictest(floor, lvl_of[c["target"]]), "pass": floor}
-                for c in items]
-
-    def stamp_links(items, floor):
-        res = []
-        for l in items:
-            frm = ref_to_id.get(l["from"], l["from"])
-            res.append({**l, "from": frm, "from_kind": all_kinds[frm], "to_kind": all_kinds[l["to"]], "doc": doc,
-                        "level": strictest(floor, lvl_of[frm], lvl_of[l["to"]]), "pass": floor})
-        return res
-
-    changes, links = stamp_changes(base["changes"], level), stamp_links(base["links"], level)
-
-    # 2. up-level passes: one per higher level with earlier open facts at exactly that level
-    new_lines = "\n".join(f"{f['id']} [{f['kind']}] " + (f.get("summary") or f.get("task") or f.get("description"))
-                          for f in new_facts)
-    ref_ok = set(ref_to_id.values())
-    for hi_level, hi in sorted(RANK.items(), key=lambda kv: kv[1]):
-        if hi <= rank:
-            continue
-        hi_lines, _ = context_block(facts, events, hi - 1, hi)
-        if not hi_lines:
-            continue
-        hi_known = {f["id"]: f["kind"] for f in facts.values() if RANK[f["level"]] == hi}
-        user = (header + f"THIS MEETING'S NEW FACTS:\n{new_lines or '(none)'}\n\n"
-                f"HIGHER-CLEARANCE EARLIER FACTS ({hi_level}):\n" + "\n".join(hi_lines) +
-                f"\n\nTRANSCRIPT:\n{body}")
-        gate = make_gate(body, people, {**hi_known, **{i: all_kinds[i] for i in ref_ok}}, ref_ok, segments_ok=False)
-
-        def only_hi(data, gate=gate, hi_known=hi_known):
-            out, errs = gate(data)
-            out["changes"] = [c for c in out["changes"] if c["target"] in hi_known]
-            out["links"] = [l for l in out["links"] if l["to"] in hi_known or l["from"] in hi_known]
-            return out, errs
-        up, rej = ask(model, UPLEVEL, user, UPLEVEL_SCHEMA, f"{doc} up-level {hi_level}", only_hi)
-        changes += stamp_changes(up["changes"], hi_level)
-        links += stamp_links(up["links"], hi_level)
+    # 2. Match: candidates from Postgres through the attendees' logins, then ids only from the model.
+    name_to_id = {v: k for k, v in all_projects.items()}
+    projects = {name_to_id[f["project"]] for f in facts if f["project"] in name_to_id} | ({project_id} if project_id else set())
+    refs, changes, unmatched = read["references"], [], []
+    new_decisions = [f for f in facts if f["kind"] == "decision"]
+    ref_cands, dec_cands = {}, {}
+    if projects and (refs or new_decisions):
+        texts = [f"{r['about']}. {r['quote']}" for r in refs] + [d["summary"] for d in new_decisions]
+        vectors = embed(texts, "search_query")
+        for n, r in enumerate(refs):
+            ref_cands[n] = lookup(logins, VERBS[r["verb"]][0] & {r["earlier_kind"]}, projects, vectors[n])
+        for d, v in zip(new_decisions, vectors[len(refs):]):
+            dec_cands[d["id"]] = lookup(logins, {"decision"}, projects, v)
+    if any(ref_cands.values()) or any(dec_cands.values()):
+        lines = []
+        for n, r in enumerate(refs):
+            lines.append(f"REFERENCE {n}: {r['verb']} — {r['about']}\n  said: “{r['quote']}”\n  CANDIDATES:\n" +
+                         ("\n".join("  - " + describe(i, c) for i, c in ref_cands[n].items()) or "  (none)"))
+        for d in new_decisions:
+            lines.append(f"NEW DECISION {d['id']}: {d['summary']}\n  CANDIDATES:\n" +
+                         ("\n".join("  - " + describe(i, c) for i, c in dec_cands[d["id"]].items()) or "  (none)"))
+        match, rej = ask(model, MATCH, f"MEETING: {meta['title']} ({meta['date']})\n\n" + "\n\n".join(lines),
+                         MATCH_SCHEMA, f"{doc} match", match_gate(ref_cands, dec_cands))
         rejected += rej
+    else:
+        match = {"matches": {}, "conflicts": {}}
 
-    # Rule, not model judgement: a fact that is revised or adopted gets status "revised" in the same meeting.
-    have = {(c["target"], c["change"]) for c in changes}
-    for l in links:
-        if l["relation"] in ("revises", "adopts") and (l["to"], "status") not in have:
-            changes.append({"target": l["to"], "change": "status", "new_value": "revised",
-                            "reason": f"derived: {l['from']} {l['relation']} it", "quote": l["quote"],
-                            "quote_start": l["quote_start"], "quote_end": l["quote_end"], "doc": doc,
-                            "level": l["level"], "pass": l["pass"], "derived": True})
-            have.add((l["to"], "status"))
+    covered = set()
+    for n, r in enumerate(refs):
+        m = match["matches"].get(n, {"targets": [], "confident": True})
+        if not m["targets"]:
+            unmatched.append({k: r[k] for k in ("verb", "about", "quote")})
+            continue
+        frm = ref_to_id.get(r.get("from"))
+        for t in m["targets"]:
+            flags = (["vague"] if r["vague"] else []) + ([] if m["confident"] else ["unsure_match"])
+            changes.append({"verb": r["verb"], "target": t, "target_kind": ref_cands[n][t]["kind"], "from": frm,
+                            "from_kind": by_id[frm]["kind"] if frm else None,
+                            "new_value": r.get("new_due") if r["verb"] == "reschedules" else
+                                         people[r["new_owner"]]["id"] if r["verb"] == "reassigns" else None,
+                            "about": r["about"], "quote": r["quote"], "quote_start": r["quote_start"],
+                            "quote_end": r["quote_end"], "flags": flags})
+            covered.add((frm, t))
+    for did, targets in match["conflicts"].items():
+        d = by_id[did]
+        for t in targets:
+            if (did, t) not in covered:
+                changes.append({"verb": "replaces", "target": t, "target_kind": "decision", "from": did,
+                                "from_kind": "decision", "new_value": None,
+                                "about": "a current decision this one contradicts without saying so",
+                                "quote": d["quote"], "quote_start": d["quote_start"], "quote_end": d["quote_end"],
+                                "flags": ["conflict"]})
 
     return {
         "provenance": {"kind": "llm_extracted", "generator": "poc/extract.py", "run_id": run_dir.name,
@@ -368,9 +403,10 @@ def extract_doc(model, run_dir, path, people):
                        "input_sha256": hashlib.sha256(path.read_bytes()).hexdigest()},
         "doc_id": doc,
         "meeting": {"meeting_id": meta["meeting_id"], "title": meta["title"], "date": meta["date"],
-                    "project": meta["project"], "level": level, "attendees": meta["attendees"]},
-        "segments": base["segments"],
-        "facts": new_facts, "changes": changes, "links": links, "rejected": rejected,
+                    "teams_channel": meta.get("teams_channel") or None, "project": project_name,
+                    "level": min((people[a]["level"] for a in attendees), key=RANK.get), "attendees": attendees},
+        "segments": read["segments"], "facts": facts, "changes": changes,
+        "unmatched_references": unmatched, "rejected": rejected,
     }
 
 
@@ -382,25 +418,23 @@ def git_commit():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", help="existing run id to add to (default: new run)")
-    ap.add_argument("--docs", help="comma-separated doc ids (default: all)")
+    ap.add_argument("--run", required=True, help="run id, e.g. demo")
+    ap.add_argument("--docs", required=True, help="comma-separated doc ids, in order; ingest each before the next")
     args = ap.parse_args()
-    run_id = args.run or "ext-" + dt.datetime.now().strftime("%Y%m%dT%H%M%S")
-    run_dir = ROOT / "extraction" / "runs" / run_id
+    run_dir = ROOT / "extraction" / "runs" / args.run
     run_dir.mkdir(parents=True, exist_ok=True)
     people = load_people()
-    paths = sorted((ROOT / "corpus").glob("D*.md"), key=lambda p: int(p.name.split("-")[0][1:]))
-    if args.docs:
-        want = set(args.docs.split(","))
-        paths = [p for p in paths if p.name.split("-")[0] in want]
+    want = args.docs.split(",")
+    paths = [next((ROOT / "corpus").glob(f"{d}-*.md")) for d in want]
     model = Model(run_dir / "raw.jsonl")
-    print(f"run {run_id}, model {MODEL_ID}, prompt {PROMPT_SHA}")
+    print(f"run {args.run}, model {MODEL_ID}, prompt {PROMPT_SHA}")
     for p in paths:
         out = extract_doc(model, run_dir, p, people)
         (run_dir / f"{out['doc_id']}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
-        print(f"  -> {len(out['facts'])} facts, {len(out['changes'])} changes, {len(out['links'])} links, "
-              f"{len(out['segments'])} segments, {len(out['rejected'])} rejected")
-    print(f"done: extraction/runs/{run_id}")
+        flagged = sum(1 for c in out["changes"] if c["flags"])
+        print(f"  -> {len(out['facts'])} facts, {len(out['changes'])} changes ({flagged} flagged for review), "
+              f"{len(out['unmatched_references'])} unmatched references, {len(out['segments'])} segments, "
+              f"{len(out['rejected'])} rejected")
 
 
 if __name__ == "__main__":
