@@ -7,3 +7,4 @@ ao/.aws-creds.env
 ao/.backend-users.env
 ao/.users.env
 demo-out/
+extraction/
