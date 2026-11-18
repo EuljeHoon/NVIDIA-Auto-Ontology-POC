@@ -8,8 +8,9 @@ Two passes, so the model that writes summaries never sees an earlier fact:
    earlier meeting ("Ana's cost estimate is done", "we expand from ten to twenty dealers"), each with a
    verb (approves, replaces, completes, ...) and a short description of the earlier thing.
 2. Match. For each reference, Postgres finds candidate earlier facts: current facts in the same project,
-   ranked by embedding similarity, read through EACH ATTENDEE'S OWN LOGIN, so row-level security limits
-   the candidates to what someone in the room could see. One small call picks candidate ids (ids only,
+   ranked by embedding similarity, read through one service login PER LEVEL IN THE ROOM (svc_<level>),
+   so row-level security limits the candidates to what someone in the room could see. At most 4 logins,
+   however many people attended; each keeps one connection for the whole document. One small call picks candidate ids (ids only,
    no new text), says whether it is confident, and names current decisions a new decision contradicts.
 Gate (code, not the model): quotes must be exact substrings of the transcript, people must be in the
 directory, dates must be real, matched ids must come from that reference's candidate list.
@@ -320,33 +321,66 @@ ORDER BY dist LIMIT %(k)s"""
 VERB_STATUSES = {"approves": ["proposed"]}
 
 
-def lookup(attendee_logins, kinds, projects, vector, statuses=None):
-    """Top candidates visible to ANY attendee, each queried as that attendee's own login (RLS applies)."""
+def lookup_logins(cur, attendees, people):
+    """Logins to read earlier facts as: one per distinct level in the room, not one per person.
+
+    The access rule is "you attended, or someone at your level attended". An attendee's own attendance rows
+    carry their level, so a level's service login (svc_<level>, no attendance of its own) sees exactly what
+    that attendee sees. Exception: someone whose level changed since an earlier meeting sees those meetings
+    through their own attendance at the old level, which their current level's login doesn't; for them the
+    person's own login is used as well.
+    """
+    logins = set()
+    for name in attendees:
+        pid, level = people[name]["id"], people[name]["level"]
+        logins.add(f"svc_{level}")
+        cur.execute("SELECT DISTINCT level FROM kb.attendance WHERE person_id = %s", (pid,))
+        if {r[0] for r in cur.fetchall()} - {level}:
+            logins.add("u_" + pid.lower())
+    return sorted(logins)
+
+
+_conns = {}
+
+
+def _conn(login):
+    """One connection per login for the whole document (reads only)."""
+    if login not in _conns:
+        _conns[login] = connect(login)
+        _conns[login].autocommit = True
+    return _conns[login]
+
+
+def close_lookups():
+    while _conns:
+        _conns.popitem()[1].close()
+
+
+def lookup(logins, kinds, projects, vector, statuses=None):
+    """Top candidates visible to ANY of the logins (row-level security applies to each)."""
     best = {}
-    for login in attendee_logins:
-        with connect(login) as conn:
-            cur = conn.cursor()
-            cur.execute(CANDIDATES, {"v": vec(vector), "kinds": list(kinds), "projects": list(projects), "k": TOP_K,
-                                     "statuses": statuses})
-            for kind, fid, text, title, held, status, owner, due, measure, value, dist in cur.fetchall():
-                if fid not in best or dist < best[fid]["dist"]:
-                    best[fid] = {"kind": kind, "text": text, "meeting": f"{title} ({held})", "status": status,
-                                 "owner": owner, "due": str(due) if due else None, "measure": measure,
-                                 "value": value, "dist": dist}
+    for login in logins:
+        cur = _conn(login).cursor()
+        cur.execute(CANDIDATES, {"v": vec(vector), "kinds": list(kinds), "projects": list(projects), "k": TOP_K,
+                                 "statuses": statuses})
+        for kind, fid, text, title, held, status, owner, due, measure, value, dist in cur.fetchall():
+            if fid not in best or dist < best[fid]["dist"]:
+                best[fid] = {"kind": kind, "text": text, "meeting": f"{title} ({held})", "status": status,
+                             "owner": owner, "due": str(due) if due else None, "measure": measure,
+                             "value": value, "dist": dist}
     return dict(sorted(best.items(), key=lambda kv: kv[1]["dist"])[:TOP_K])
 
 
-def lookup_measure(attendee_logins, projects, measure):
-    """Every current decision on the same measure that any attendee can see (exact match, not similarity)."""
+def lookup_measure(logins, projects, measure):
+    """Every current decision on the same measure that any of the logins can see (exact match)."""
     out = {}
-    for login in attendee_logins:
-        with connect(login) as conn:
-            for fid, text, title, held, status, value in conn.execute("""
-                    SELECT c.decision_id, c.summary, m.title, m.held_on, c.status, coalesce(c.amount::text, c.on_date::text)
-                    FROM kb.decisions_current c JOIN kb.meetings m USING (meeting_id)
-                    WHERE c.is_current AND c.measure = %s AND c.project_id = ANY(%s)""", (measure, list(projects))):
-                out[fid] = {"kind": "decision", "text": text, "meeting": f"{title} ({held})", "status": status,
-                            "owner": None, "due": None, "measure": measure, "value": value, "dist": 0.0}
+    for login in logins:
+        for fid, text, title, held, status, value in _conn(login).execute("""
+                SELECT c.decision_id, c.summary, m.title, m.held_on, c.status, coalesce(c.amount::text, c.on_date::text)
+                FROM kb.decisions_current c JOIN kb.meetings m USING (meeting_id)
+                WHERE c.is_current AND c.measure = %s AND c.project_id = ANY(%s)""", (measure, list(projects))):
+            out[fid] = {"kind": "decision", "text": text, "meeting": f"{title} ({held})", "status": status,
+                        "owner": None, "due": None, "measure": measure, "value": value, "dist": 0.0}
     return out
 
 
@@ -363,13 +397,13 @@ def extract_doc(model, run_dir, path, people):
     doc = meta["doc_id"]
     print(f"{doc} {meta['title']} ({meta['date']}, {len(body.split())} words)")
     attendees = meta["attendees"]
-    logins = ["u_" + people[a]["id"].lower() for a in attendees]
 
     with connect("ingest_writer") as conn:  # project names only
         cur = conn.cursor()
         project_id, project_name = resolve_project(cur, meta.get("teams_channel"), meta["project"])
         cur.execute("SELECT project_id, name FROM kb.projects")
         all_projects = dict(cur.fetchall())
+        logins = lookup_logins(cur, attendees, people)
         cur.execute("SELECT measure, unit, description FROM kb.measures ORDER BY measure")
         measure_rows = cur.fetchall()
     measures = {m: u for m, u, _ in measure_rows}
@@ -391,7 +425,8 @@ def extract_doc(model, run_dir, path, people):
                           "project": it.get("project") or project_name})
     by_id = {f["id"]: f for f in facts}
 
-    # 2. Match: candidates from Postgres through the attendees' logins, then ids only from the model.
+    # 2. Match: candidates from Postgres as the levels in the room (one login per level), then ids only.
+    print(f"  lookups as: {', '.join(logins)}")
     name_to_id = {v: k for k, v in all_projects.items()}
     projects = {name_to_id[f["project"]] for f in facts if f["project"] in name_to_id} | ({project_id} if project_id else set())
     refs, changes, unmatched = read["references"], [], []
@@ -420,6 +455,7 @@ def extract_doc(model, run_dir, path, people):
         rejected += rej
     else:
         match = {"matches": {}, "conflicts": {}}
+    close_lookups()
 
     covered = set()
     for n, r in enumerate(refs):

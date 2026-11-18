@@ -146,6 +146,10 @@ def run_tests():
     expect("Hannah (vp, attended nothing) meetings by level", ids(MEETINGS, "u_p6"), ["M2", "M3", "M4"])
     expect("Karen (ceo) meetings: only the one a CEO attended", ids(MEETINGS, "u_p1"), ["M3"])
     expect("svc_director meetings", ids(MEETINGS, "svc_director"), ["M1", "M5"])
+    # Level logins (used by extraction) see exactly what anyone at that level sees.
+    for svc, person in [("svc_director", "u_p8"), ("svc_senior_director", "u_p7"), ("svc_vp", "u_p4"), ("svc_ceo", "u_p1")]:
+        expect(f"{svc} sees what {person} sees", (ids(MEETINGS, svc), rows(STATUS, svc)),
+               (ids(MEETINGS, person), rows(STATUS, person)))
     expect("Karen decisions", ids(DECISIONS, "u_p1"), ["DE4"])
     expect("Ana decisions", ids(DECISIONS, "u_p8"), ["DE1", "DE2", "DE6"])
     expect("Ana chunks", ids("SELECT chunk_id FROM kb.chunks", "u_p8"), ["D1-01"])

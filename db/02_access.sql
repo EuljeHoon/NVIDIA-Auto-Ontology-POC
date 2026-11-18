@@ -252,5 +252,8 @@ GRANT SELECT ON kb.decision_changes, kb.action_item_changes, kb.risk_changes, kb
 -- Principals for logins without a person: a level only, no attendance.
 INSERT INTO kb_private.principals (login_role, person_id, level) VALUES
     ('ao_catalog', NULL, 'director'),
-    ('svc_director', NULL, 'director')
+    ('svc_director', NULL, 'director'),
+    ('svc_senior_director', NULL, 'senior_director'),
+    ('svc_vp', NULL, 'vp'),
+    ('svc_ceo', NULL, 'ceo')
 ON CONFLICT (login_role) DO NOTHING;

@@ -70,7 +70,7 @@ uv run python poc/extract.py --run demo --docs D5
 
 While it runs, about 30 seconds, explain the two passes:
 - **Pass 1** reads only the D5 transcript, so it can't leak anything.
-- The **candidate lookup** runs as Luis's, Ana's and Tomás's own logins, so it only finds what someone in the room could see.
+- The **candidate lookup** runs as one login per level in the room (director and senior director for D5), so it only finds what someone in the room could see.
 - **Pass 2** only picks ids from that list.
 
 ```bash
