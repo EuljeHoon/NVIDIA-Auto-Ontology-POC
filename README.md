@@ -172,6 +172,98 @@ What needs work:
 5. **Real transcripts are messier.** Speech-to-text errors will make exact-quote matching fail more often. These transcripts were written by an LLM, so accuracy here is likely optimistic.
 6. **It runs on one laptop**, with SSO credentials that expire about every 8 hours (`task creds`).
 
+## Running with Docker Desktop instead of Finch (Windows)
+
+The scripts call `finch`. If the Finch VM won't start (on one corporate laptop `finch vm init` created the WSL distro but never finished provisioning, so `finch version` failed with `Permission denied (publickey)`), Docker Desktop runs the same compose files. Nothing in the repo is changed; a `finch` wrapper forwards to `docker`.
+
+**Needs:** Docker Desktop running (`docker version` shows a Server), Git for Windows (use **Git Bash**, not the `bash.exe` on PATH, which is the WSL launcher), `uv`, the AWS CLI, and `aws sso login` for the `gdsdev` profile.
+
+1. **Make a `finch` wrapper** outside the repo (PowerShell, once):
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:TEMP\finch-shim" | Out-Null
+   Set-Content -NoNewline "$env:TEMP\finch-shim\finch" "#!/usr/bin/env bash`nexec docker `"`$@`"`n"
+   ```
+
+   In Git Bash, put it first on PATH for each session: `export PATH="$(cygpath "$TEMP")/finch-shim:$PATH"`.
+
+2. **Trust the corporate CA for image builds.** `ao/up.sh` copies certificates from `/usr/local/share/ca-certificates`, which Windows doesn't have, and the Dockerfile's `cat …/*.crt` then fails. Export the root CA your proxy uses (here Zscaler) into the two git-ignored folders (PowerShell):
+
+   ```powershell
+   $c = Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like '*Zscaler Root CA*' | Select-Object -First 1
+   $pem = "-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($c.RawData, 'InsertLineBreaks').Replace("`r`n","`n") + "`n-----END CERTIFICATE-----`n"
+   foreach ($d in "ao\auto-ontology\.corp-ca", "ao\auto-ontology\frontend\.corp-ca") {
+     New-Item -ItemType Directory -Force $d | Out-Null; [IO.File]::WriteAllText("$d\zscaler-root.crt", $pem)
+   }
+   ```
+
+3. **Fix line endings of one script.** With `core.autocrlf=true`, the submodule's `frontend/prisma/migrate.sh` is checked out with CRLF and `frontend-migrate` fails (`: not found`, `set: Illegal option -`). Convert it to LF. `git diff` stays empty.
+
+   ```powershell
+   $f = (Resolve-Path "ao\auto-ontology\frontend\prisma\migrate.sh").Path
+   [IO.File]::WriteAllText($f, [IO.File]::ReadAllText($f).Replace("`r`n","`n"), (New-Object Text.UTF8Encoding $false))
+   ```
+
+4. **Start everything** in Git Bash, with the wrapper on PATH:
+
+   ```bash
+   aws sso login --profile gdsdev      # browser opens
+   ./poc/db_setup.sh                   # facts database, 127.0.0.1:55432
+   ./ao/up.sh                          # builds two images, then starts Auto-Ontology; UI on http://localhost:3000
+   ./ao/add_users.sh                   # sign-in accounts; passwords go to ao/.users.env
+   ```
+
+   The first `up.sh` takes several minutes (image builds and pulls). Re-running it is safe.
+
+5. **Load the chat prompt and compile** (the `ao:prompt` and `ao:refresh` tasks, as plain `docker` commands, PowerShell):
+
+   ```powershell
+   Get-Content ao\custom_prompt.md -Raw | docker exec -i ao-backend python -c "import sys, psycopg; from auto_ontology.infra.postgres import get_postgres_connection_string as cs; text = sys.stdin.read(); c = psycopg.connect(cs()); c.execute('INSERT INTO frontend.prompts (id, content) VALUES (%s, %s) ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content', ('4c0a5e1e-0000-4000-8000-00000000c0de', text)); c.commit()"
+   docker exec ao-backend python -m auto_ontology.semantic --database-name leadership
+   ```
+
+   After editing `db/04_catalog.sql`, or after a compile that ran with expired credentials, rebuild instead (`ao:rebuild`): run `delete_all_data('leadership')` and `run_ingest` as in `Taskfile.yml`, then the compile line above.
+
+6. **Load documents and refresh Auto-Ontology** (PowerShell, repo root). `extract.py` and `ingest.py` run on the host with `uv` and connect to `127.0.0.1:55432`, so they behave the same under Finch or Docker. Do documents in order (D1, then D2, ...): extraction reads the earlier ones from Postgres.
+
+   ```powershell
+   # Extract one document (2 Sonnet calls on Bedrock, gdsdev). Skip if extraction/runs/demo/D1.json is current.
+   uv run python poc/extract.py --run demo --docs D1
+   # Load it into Postgres (one Bedrock call for embeddings)
+   uv run python poc/ingest.py --run demo --docs D1
+   # Re-catalog, then recompile Auto-Ontology (ao:refresh)
+   docker exec ao-ingestion python -c "from auto_ontology.connectors.registry import get_connectors; from auto_ontology.ingestion_service.ingest import run_ingest; [run_ingest(c) for c in get_connectors()]; print('catalog refreshed')"
+   docker exec ao-backend python -m auto_ontology.semantic --database-name leadership
+   ```
+
+   Check what is loaded (`task status`):
+
+   ```powershell
+   docker exec leadership-pg psql -X -At -U postgres -d leadership -c "select doc_id, count(*) from kb.chunks group by 1 order by 1"
+   docker ps -a --format "table {{.Names}}\t{{.Status}}"
+   ```
+
+   Stop everything, keeping data and accounts (`task down`; the `docker compose` form was not run, only derived from the Taskfile). In Git Bash, from the repo root:
+
+   ```bash
+   export AO_SRC="$PWD/ao/auto-ontology"
+   docker compose -f ao/compose.yaml --env-file ao/.env stop
+   docker compose -f db/compose.yaml --env-file .env stop
+   ```
+
+**Things to know**
+
+- **After a reboot or a Docker Desktop restart, start the facts database again:** `docker start leadership-pg`. Its restart policy is `no`, while the Auto-Ontology containers restart by themselves. Until you do, catalog ingest fails with `failed to resolve host 'leadership-pg'`. The data is kept in the `db_leadership-pgdata` volume.
+- **Old extraction files can break ingest.** A file written by an older version of `extract.py` fails with `KeyError: 'project'` in `ingest.py`. Re-run `extract.py` for that document; nothing is written to the database when ingest fails, because it runs in one transaction.
+- **Data lives in Docker's volumes.** Switching back to Finch later starts with an empty `leadership` database. The extraction files stay on disk, so re-run `ingest.py`.
+
+- **AWS credentials expire (about 8 hours).** Calls then fail with `403` and "security token … expired" in `docker logs ao-litellm`. Run `aws sso login --profile gdsdev`, then `./ao/up.sh --creds` in Git Bash.
+- **A compile that ran during an expired-credentials window leaves tables half-processed.** The next compile only handles the rest. Use the rebuild above.
+- **Ports.** The stack uses 55432 (facts DB), 55433 (Auto-Ontology's Postgres), 3000, 3002, 4000 and 5050 (optional pgAdmin), all on 127.0.0.1. A local Windows Postgres on 5432 doesn't conflict.
+- **Compile warnings.** A few `FkHitSelection` validation errors appear while resolving semantic FK edges ("none of the candidates matches"). The compile still finishes.
+- **Not tested with Docker:** the `task` commands (the Taskfile uses bash features such as `grep` and `||`). Use the commands above, or run `task` from Git Bash with the wrapper on PATH.
+- **Checked on one run:** catalog ingest found 15 tables and 93 columns, and the compile finished with 15 tables and 26 semantic FK edges, with every Bedrock call returning 200. The sign-in and chat flows in the UI were not verified.
+
 ## Short commands
 
 `Taskfile.yml` wraps the steps below ([go-task](https://taskfile.dev); `task --list` shows them all).
