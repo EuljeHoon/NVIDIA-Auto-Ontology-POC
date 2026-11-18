@@ -111,6 +111,7 @@ def main():
         run()
     finally:
         psql(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE);", db="postgres")
+    extract.close_lookups()
     print("OK" if not FAILS else f"{len(FAILS)} failed: {FAILS}")
     sys.exit(1 if FAILS else 0)
 
@@ -145,16 +146,21 @@ def run():
 
         # Candidate lookup for D5 (Luis, Ana, Tomás): union of what each can see, current for them.
         [v] = fake_embed(["pilot of ten dealers"], "search_query")
-        c = extract.lookup(["u_p7", "u_p8", "u_p10"], {"decision"}, {"PR1"}, v)
-        expect("D5 candidates: D1 proposal (via Ana) and D4 decision (via Luis)", sorted(c), ["D1-DE1", "D1-DE2", "D4-DE1"])
+        c = extract.lookup(["svc_senior_director", "svc_director"], {"decision"}, {"PR1"}, v)
+        with common.connect("ingest_writer") as c2:
+            d5 = extract.lookup_logins(c2.cursor(), ["Luis Moreno", "Ana Costa", "Tomás Rivera"], people)
+            d3 = extract.lookup_logins(c2.cursor(), ["Karen Holt", "Marcus Webb", "Elena Park"], people)
+        expect("D5 looks up as 2 level logins, not 3 people", d5, ["svc_director", "svc_senior_director"])
+        expect("D3 looks up as 2 level logins", d3, ["svc_ceo", "svc_vp"])
+        expect("D5 candidates: D1 proposal (via directors) and D4 decision (via senior directors)", sorted(c), ["D1-DE1", "D1-DE2", "D4-DE1"])
         [v] = fake_embed(["Elena tells Luis the pilot is approved"], "search_query")
         expect("D5 candidates never include the CEO meeting's task", sorted(
-            extract.lookup(["u_p7", "u_p8", "u_p10"], {"action_item"}, {"PR1"}, v)), ["D1-A1"])
+            extract.lookup(["svc_senior_director", "svc_director"], {"action_item"}, {"PR1"}, v)), ["D1-A1"])
         [v] = fake_embed(["rough year-one cost estimate"], "search_query")
         expect("Elena+Luis candidates: none open (D1-A1 done for Luis, D3-A1 done in D4)", sorted(
-            extract.lookup(["u_p4", "u_p7"], {"action_item"}, {"PR1"}, v)), [])
+            extract.lookup(["svc_vp", "svc_senior_director"], {"action_item"}, {"PR1"}, v)), [])
         expect("Ana alone: D1-A1 still open for her (D2 not visible)", sorted(
-            extract.lookup(["u_p8"], {"action_item"}, {"PR1"}, v)), ["D1-A1"])
+            extract.lookup(["svc_director"], {"action_item"}, {"PR1"}, v)), ["D1-A1"])
 
         out = {"provenance": PROV, "doc_id": "D5", "meeting": meeting("D5"), "segments": [],
                "unmatched_references": [], "rejected": [], **OUT["D5"]}

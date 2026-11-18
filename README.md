@@ -34,7 +34,7 @@ flowchart TB
     subgraph S1["1. Extraction: poc/extract.py"]
         direction TB
         P1["Pass 1, Sonnet 5.5: reads ONLY the transcript<br/>new facts (one subject each)<br/>+ references to earlier work, with a verb"]
-        LK["Candidate lookup in Postgres<br/>same project, current, pgvector similarity<br/>run as EACH ATTENDEE'S login (RLS)"]
+        LK["Candidate lookup in Postgres<br/>same project, current, pgvector similarity<br/>one login PER LEVEL in the room (RLS)"]
         P2["Pass 2, Sonnet 5.5: picks candidate ids<br/>confident? contradicts a current decision?"]
         G{"Gates in code<br/>exact quote, known person, real date,<br/>ids only from the candidate list"}
         RUN["extraction/runs/RUN/D#.json"]
@@ -71,7 +71,7 @@ flowchart TB
     ASK["poc/demo_questions.py --as P#<br/>answers as that person's login"]
 
     T --> P1
-    DB -. "earlier facts,<br/>through attendees' logins" .-> LK
+    DB -. "earlier facts,<br/>as the levels in the room" .-> LK
     RUN --> I
     NEW --> KB
     AUTO --> EV
@@ -100,7 +100,7 @@ Extraction reads one transcript and the database. It never reads earlier run fil
    | `segments` | timestamp where an agenda topic starts, title | `00:01:55` "What changed" |
 
    Because this model never sees an earlier fact, a summary can't repeat something the audience isn't cleared for.
-3. **Candidates from Postgres.** Each reference, and each new decision, is embedded (Cohere embed v4). For each attendee, the script connects as **that attendee's own login** and asks for the closest current facts in the same project (`pgvector`). Row-level security limits each answer to what that person can see. The union, top 5, is the candidate list. Nothing outside what someone in the room could see is ever a candidate.
+3. **Candidates from Postgres.** Each reference, and each new decision, is embedded (Cohere embed v4). The script then queries as **one service login per level present in the meeting** (`svc_director`, `svc_senior_director`, `svc_vp`, `svc_ceo`; none has attendance of its own). Since you see a meeting when someone at your level attended, a level's login sees exactly what any attendee at that level sees, so D5 (Luis, Ana, Tomás) needs two logins, and a 20-person meeting needs at most four. Each login keeps one connection for the document. It asks for the closest current facts in the same project (`pgvector`), and row-level security filters each answer. The union, top 5, is the candidate list, so nothing outside what someone in the room could see is ever a candidate. An attendee whose level changed since an earlier meeting is also looked up as their own login, because they still see that meeting through their own attendance.
 4. **Pass 2: match by id.** A small call sees each reference with its candidates and returns ids only: which candidates it acts on, whether it's confident, and which current decisions a new decision contradicts without saying so.
 5. **Gates in code.** Quotes must appear exactly in the transcript (position stored), people must be in the directory, dates must be real, verbs must fit the kind of fact, and pass-2 ids must come from that item's candidate list. A failing item goes back to the model once, then is dropped and listed under `rejected`. References with no match go to `unmatched_references`.
 6. **Saved output.** `extraction/runs/RUN/D#.json` (facts, changes with flags, provenance: model, prompt hash, git commit, transcript hash) and `raw.jsonl` (every model call).
@@ -128,7 +128,7 @@ Ingestion writes one document as the insert-only login `ingest_writer`, in one t
 
 | File | Creates |
 |---|---|
-| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), `svc_director` (director level, no attendance, for tests), `ingest_writer`, `ao_catalog`, and the owner role. Passwords come from `.env`, generated on first run. |
+| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), one per level (`svc_director`, `svc_senior_director`, `svc_vp`, `svc_ceo`; no attendance; extraction's lookups and tests), `ingest_writer`, `ao_catalog`, and the owner role. Passwords come from `.env`, generated on first run. |
 | `01_schema.sql` | `levels`, `people`, `projects`, `meetings`, `attendance`, `documents`, `chunks`, `runs`, `decisions`, `action_items`, `risks`, `fact_events`, `fact_links`, `review.runs`, `review.cards`. |
 | `02_access.sql` | The access rule (`kb.can_see_meeting`: you or someone at your level attended), row-level security on every table, both-ends rules for changes, links and cards, `review.undo_card`, the `*_current` views (with `is_current`), the history views, `decision_threads`, and grants: no login can delete; `ao_catalog` gets only structural columns. |
 | `03_people.sql` | The nine people and their levels, standing in for an HR directory. |
@@ -270,7 +270,7 @@ The scripts call `finch`. If the Finch VM won't start (on one corporate laptop `
 
 | Command | What it does |
 |---|---|
-| `task up` / `task down` | Start or stop every container. Data and accounts are kept. |
+| `task up` / `task down` | Start, or remove, every container (`down` frees the ports). Data, accounts and images are kept. |
 | `task creds` | Refresh the AWS SSO credentials (about every 8 hours). |
 | `task status` | Running containers, loaded documents, pending review cards. |
 | `task load DOCS=D1,D2` | Extract, then ingest, each document in order. Extraction reads the earlier documents from Postgres, so order matters. Skips work already done. |
