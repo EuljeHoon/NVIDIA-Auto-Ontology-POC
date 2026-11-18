@@ -22,11 +22,13 @@ tasks:
       - ./ao/up.sh
 
   down:
-    desc: Stop all containers. Data and accounts are kept; `task up` brings them back.
+    desc: Remove all containers and free their ports. Volumes (data, accounts) and images are kept; `task up` recreates them.
     cmds:
-      - finch compose -f ao/compose.yaml --env-file ao/.env stop
-      - finch stop ao-pgadmin >/dev/null 2>&1 || true   # optional profile service, not covered by stop above
-      - finch compose -f db/compose.yaml --env-file .env stop
+      # `stop` is not enough: Finch keeps a stopped container's shim alive, and the shim holds its published port.
+      # `down` without -v removes containers only, never volumes. AO first: it uses the db stack's network.
+      - finch compose -f ao/compose.yaml --env-file ao/.env down
+      - finch rm -f ao-pgadmin >/dev/null 2>&1 || true   # optional profile service, not covered by down above
+      - finch compose -f db/compose.yaml --env-file .env down
 
   creds:
     desc: Refresh the AWS SSO credentials (about every 8 hours) and restart LiteLLM

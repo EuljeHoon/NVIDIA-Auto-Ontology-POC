@@ -178,7 +178,7 @@ What needs work:
 
 | Command | What it does |
 |---|---|
-| `task up` / `task down` | Start or stop every container. Data and accounts are kept. |
+| `task up` / `task down` | Start, or remove, every container (`down` frees the ports). Data, accounts and images are kept. |
 | `task creds` | Refresh the AWS SSO credentials (about every 8 hours). |
 | `task status` | Running containers, loaded documents, pending review cards. |
 | `task load DOCS=D1,D2` | Extract, then ingest, each document in order. Extraction reads the earlier documents from Postgres, so order matters. Skips work already done. |
