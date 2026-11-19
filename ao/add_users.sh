@@ -3,13 +3,14 @@
 # sign in as the admin, create an invitation, accept it with a generated password.
 # Emails match PER_USER_PG_LOGINS (ao/up.sh), so each account's chat runs as that person's Postgres login.
 # All accounts share one password, kept in ao/.users.env (chmod 600, gitignored). Safe to rerun: existing accounts are skipped.
-# Usage: ./ao/add_users.sh [first-name ...]     default: karen elena luis ana
+# Usage: ./ao/add_users.sh [first-name ...]     default: karen elena luis ana priya
 set -euo pipefail
 cd "$(dirname "$0")"
 APP=http://localhost:3000
-users=("${@:-karen elena luis ana}"); read -r -a users <<< "${users[*]}"
+users=("${@:-karen elena luis ana priya}"); read -r -a users <<< "${users[*]}"
 declare -A NAMES=([karen]="Karen Holt" [marcus]="Marcus Webb" [elena]="Elena Park" [david]="David Okafor"
-  [hannah]="Hannah Brandt" [luis]="Luis Moreno" [ana]="Ana Costa" [grace]="Grace Liu" [tomas]="Tomás Rivera")
+  [luis]="Luis Moreno" [ana]="Ana Costa" [tomas]="Tomás Rivera"
+  [priya]="Priya Raman" [ben]="Ben Carter" [sofia]="Sofia Mendes" [jordan]="Jordan Lee" [maya]="Maya Brooks")
 
 admin_email=$(grep '^AUTO_ONTOLOGY_ADMIN_EMAIL=' .env | cut -d= -f2)
 admin_pw=$(grep '^AUTO_ONTOLOGY_ADMIN_PASSWORD=' .env | cut -d= -f2)

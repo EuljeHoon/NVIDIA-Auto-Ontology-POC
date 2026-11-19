@@ -67,7 +67,7 @@ people_pw=$(grep '^PG_PEOPLE_PASSWORD=' ../.env | cut -d= -f2)
 cat > .backend-users.env <<EOF
 PER_USER_PG_DATABASE=leadership
 PER_USER_PG_PASSWORD=$people_pw
-PER_USER_PG_LOGINS=karen@leadership-poc.local=u_p1,marcus@leadership-poc.local=u_p2,elena@leadership-poc.local=u_p4,david@leadership-poc.local=u_p5,hannah@leadership-poc.local=u_p6,luis@leadership-poc.local=u_p7,ana@leadership-poc.local=u_p8,grace@leadership-poc.local=u_p9,tomas@leadership-poc.local=u_p10
+PER_USER_PG_LOGINS=karen@leadership-poc.local=u_p1,marcus@leadership-poc.local=u_p2,elena@leadership-poc.local=u_p4,david@leadership-poc.local=u_p5,luis@leadership-poc.local=u_p7,ana@leadership-poc.local=u_p8,tomas@leadership-poc.local=u_p10,priya@leadership-poc.local=u_p11,ben@leadership-poc.local=u_p12,sofia@leadership-poc.local=u_p13,jordan@leadership-poc.local=u_p14,maya@leadership-poc.local=u_p15
 EOF
 chmod 600 .backend-users.env
 

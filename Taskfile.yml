@@ -5,9 +5,9 @@ silent: true
 
 vars:
   RUN: '{{.RUN | default "demo"}}'          # extraction run folder: extraction/runs/RUN
-  # One per level: Ana (director), Luis (senior director), Elena (VP), Karen (CEO). Each sees the meetings
-  # they or someone at their level attended. Override: task compare PEOPLE="P8 P6"
-  PEOPLE: '{{.PEOPLE | default "P8 P7 P4 P1"}}'
+  # One per level: Priya (engineer), Ana (director), Luis (senior director), Elena (VP), Karen (CEO). Each
+  # sees the meetings they or someone at their level attended. Override: task compare PEOPLE="P8 P10"
+  PEOPLE: '{{.PEOPLE | default "P11 P8 P7 P4 P1"}}'
   PSQL: finch exec leadership-pg psql -X -At -U postgres -d leadership
 
 env:
@@ -93,17 +93,17 @@ tasks:
       done
 
   review:
-    desc: Review page on http://127.0.0.1:8765 (flagged changes, plus an audit tab with undo). Luis, Elena or Karen
+    desc: Review page on http://127.0.0.1:8765 (flagged changes, plus an audit tab with undo). Luis, Elena, Karen or Priya
     cmd: uv run python poc/review_app.py
 
   # --- Asking ----------------------------------------------------------------------------------
   ask:
-    desc: Answer the demo questions as one person. AS=P8 Ana, P7 Luis, P4 Elena, P1 Karen (P6 Hannah, P9 Grace)
+    desc: Answer the demo questions as one person. AS=P8 Ana, P7 Luis, P4 Elena, P1 Karen, P11 Priya (engineer)
     vars: {AS: '{{.AS | default "P8"}}'}
     cmd: uv run python poc/demo_questions.py --as {{.AS}}
 
   compare:
-    desc: Answer the demo questions as Ana, Luis, Elena and Karen (one per level), one after another
+    desc: Answer the demo questions as Priya, Ana, Luis, Elena and Karen (one per level), one after another
     cmd: |
       for p in {{.PEOPLE}}; do
         echo "================================================================ $p"
@@ -163,7 +163,7 @@ tasks:
       c.commit(); print('custom prompt loaded,', len(text.splitlines()), 'lines')" < ao/custom_prompt.md 2>&1 | grep -v "wrapper: patched"
 
   ao:users:
-    desc: Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana); passwords go to ao/.users.env
+    desc: Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana, Priya); passwords go to ao/.users.env
     cmd: ./ao/add_users.sh {{.CLI_ARGS}}
 
   ao:pgadmin:
@@ -183,6 +183,15 @@ tasks:
         vars: {DOCS: 'D1,D2,D3,D4', RUN: '{{.RUN}}'}
       - task: ao:rebuild        # after a wipe, a plain refresh can compile 0 tables
       - task: compare
+
+  demo:standups:
+    desc: "Demo 3 (after demo:d5): load the ten engineering standups D6-D15, refresh Auto-Ontology, answer as Priya and as Luis"
+    cmds:
+      - task: load
+        vars: {DOCS: 'D6,D7,D8,D9,D10,D11,D12,D13,D14,D15', RUN: '{{.RUN}}'}
+      - task: ao:refresh
+      - task: compare
+        vars: {PEOPLE: 'P11 P7'}
 
   demo:d5:
     desc: "Demo 2 (after demo:upto4): snapshot answers, extract + ingest D5 live; then task review, task snapshot NAME=after, task diff"
