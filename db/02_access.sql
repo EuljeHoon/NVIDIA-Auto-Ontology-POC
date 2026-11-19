@@ -2,7 +2,8 @@
 --
 -- Reporting model: you see a meeting, and every fact said in it, when
 --   you attended it, OR someone at your level attended it.
--- Seniority alone gives nothing: the CEO does not see a director meeting unless a CEO attended.
+-- No level sees another's meetings by rank: the CEO does not see a director meeting unless a CEO attended,
+-- and engineers' standups (only engineers attend) are invisible to every leader, and the reverse.
 -- A change or link said in meeting M about fact F is visible when you can see M AND F (both ends),
 -- so "current" moves for a person only when they can see the meeting that changed it.
 --
@@ -65,7 +66,7 @@ GRANT EXECUTE ON FUNCTION kb.can_see_meeting(text), kb.can_see_fact(text, text),
 DO $$
 DECLARE t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['meetings', 'attendance', 'documents', 'chunks', 'decisions', 'action_items', 'risks'] LOOP
+    FOREACH t IN ARRAY ARRAY['meetings', 'attendance', 'documents', 'chunks', 'decisions', 'action_items', 'risks', 'metric_readings'] LOOP
         EXECUTE format('ALTER TABLE kb.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS attended_or_level ON kb.%I', t);
         EXECUTE format('CREATE POLICY attended_or_level ON kb.%I FOR SELECT USING (kb.can_see_meeting(meeting_id))', t);
@@ -176,6 +177,18 @@ LEFT JOIN LATERAL (
     ORDER BY m.held_on DESC, fe.event_id DESC LIMIT 1
 ) s ON true;
 
+-- Daily numbers: the latest report for each measure, day and breakdown (a later report corrects an earlier
+-- one). No quotes. corrected = an earlier report you can see gave a different value.
+CREATE OR REPLACE VIEW kb.daily_metrics WITH (security_invoker = true) AS
+SELECT DISTINCT ON (r.project_id, r.measure, r.for_date, coalesce(r.breakdown, ''))
+       r.reading_id, r.project_id, r.measure, r.for_date, r.value, r.breakdown, r.breakdown IS NULL AS is_total,
+       r.reported_by, r.meeting_id,
+       EXISTS (SELECT 1 FROM kb.metric_readings o
+               WHERE o.project_id = r.project_id AND o.measure = r.measure AND o.for_date = r.for_date
+                 AND coalesce(o.breakdown, '') = coalesce(r.breakdown, '') AND o.value <> r.value) AS corrected
+FROM kb.metric_readings r JOIN kb.meetings m ON m.meeting_id = r.meeting_id
+ORDER BY r.project_id, r.measure, r.for_date, coalesce(r.breakdown, ''), m.held_on DESC, r.reading_id DESC;
+
 -- Change history, one view per kind of fact. No quote columns (Auto-Ontology catalogs these).
 -- Undone changes are left out.
 CREATE OR REPLACE VIEW kb.decision_changes WITH (security_invoker = true) AS
@@ -232,7 +245,8 @@ GRANT UPDATE (applied_at) ON review.cards TO ingest_writer;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA kb, review TO ingest_writer;
 
 -- Auto-Ontology: structural columns only. Its login is director level with no attendance, so it sees
--- meetings a director attended. No transcript bodies, no chunks, no quotes, no embeddings.
+-- meetings a director attended (never the engineers' standups; daily_metrics is catalogued from its
+-- structure and comments, with no sample values). No transcript bodies, no chunks, no quotes, no embeddings.
 GRANT SELECT ON kb.levels, kb.people, kb.measures, kb.projects, kb.meetings, kb.attendance, kb.runs TO ao_catalog;
 GRANT SELECT (doc_id, meeting_id, title, doc_type, held_on) ON kb.documents TO ao_catalog;
 GRANT SELECT (decision_id, meeting_id, project_id, summary, initial_status, proposed_by, measure, amount, on_date,
@@ -248,10 +262,14 @@ GRANT SELECT (link_id, from_kind, from_id, relation, to_kind, to_id, meeting_id,
     ON kb.fact_links TO ao_catalog;
 GRANT SELECT ON kb.decisions_current, kb.action_items_current, kb.risks_current, kb.decision_threads TO ao_catalog;
 GRANT SELECT ON kb.decision_changes, kb.action_item_changes, kb.risk_changes, kb.fact_relations TO ao_catalog;
+GRANT SELECT (reading_id, meeting_id, project_id, measure, for_date, value, breakdown, reported_by, doc_id, run_id, provenance)
+    ON kb.metric_readings TO ao_catalog;
+GRANT SELECT ON kb.daily_metrics TO ao_catalog;
 
 -- Principals for logins without a person: a level only, no attendance.
 INSERT INTO kb_private.principals (login_role, person_id, level) VALUES
     ('ao_catalog', NULL, 'director'),
+    ('svc_engineer', NULL, 'engineer'),
     ('svc_director', NULL, 'director'),
     ('svc_senior_director', NULL, 'senior_director'),
     ('svc_vp', NULL, 'vp'),

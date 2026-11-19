@@ -9,7 +9,7 @@ Two passes, so the model that writes summaries never sees an earlier fact:
    verb (approves, replaces, completes, ...) and a short description of the earlier thing.
 2. Match. For each reference, Postgres finds candidate earlier facts: current facts in the same project,
    ranked by embedding similarity, read through one service login PER LEVEL IN THE ROOM (svc_<level>),
-   so row-level security limits the candidates to what someone in the room could see. At most 4 logins,
+   so row-level security limits the candidates to what someone in the room could see. At most 5 logins,
    however many people attended; each keeps one connection for the whole document. One small call picks candidate ids (ids only,
    no new text), says whether it is confident, and names current decisions a new decision contradicts.
 Gate (code, not the model): quotes must be exact substrings of the transcript, people must be in the
@@ -39,7 +39,8 @@ VERBS = {
     "reschedules": ({"action_item"}, False), "reassigns": ({"action_item"}, False),
 }
 
-READ = """You extract the record of a leadership meeting from its transcript. You see only this transcript.
+READ = """You extract the record of a meeting (a leadership meeting or an engineering standup) from its transcript.
+You see only this transcript.
 
 Record what THIS meeting establishes for the people in it:
 - decisions: something the meeting decided (status "decided"), or an idea someone proposed that was NOT
@@ -51,14 +52,22 @@ Record what THIS meeting establishes for the people in it:
   ("my team brought me...", "the CEO approved...", "David flagged a risk..."), record each item as a fact of
   THIS meeting (decision, action item or risk), and also a reference to it with verb reaffirms. This is how
   information reaches people who were not in that meeting, so do not skip it as background.
-- measure: if a decision fixes one of the MEASURES listed in the input (pilot size, launch date, year-one
-  cost, budget cap, ...), give the measure name and its value: amount as a plain number (10, 1200000, 20)
+- measure: if a decision fixes one of the PLAN MEASURES listed in the input (pilot size, launch date,
+  year-one cost, year-one budget, ...), give the measure name and its value: amount as a plain number (10, 1200000, 20)
   for count/usd/percent/days measures, or on_date (YYYY-MM-DD) for date measures. A proposal that names a
   value has a measure too. Leave measure out if the decision fixes none of them.
 - action_items: a task with a named owner and a due date. Resolve spoken dates to YYYY-MM-DD using the
   meeting date. Owner is one person from the directory.
 - risks: a risk someone raised and the meeting logged, with severity (low|medium|high), who raised it and
   the mitigation if stated.
+- metrics: each number reported for one day that is one of the DAILY MEASURES listed in the input (dealers
+  active, conversations, guardrail interventions, support escalations). Give measure, for_date (the day
+  the number is about, YYYY-MM-DD; resolve "yesterday" or "Friday" using the meeting date), value (a plain
+  number), reported_by, and breakdown: leave it out for the day's total, or give a short lower-case label
+  when the number is one part of the total (for a guardrail reason use one of "violence filter",
+  "denied topic", "sensitive information", "prompt attack", "grounding check"). If someone corrects a number reported in an earlier meeting,
+  record the corrected number as a metric for that day; no reference is needed. Do not record daily
+  numbers as decisions.
 - references: each time this meeting acts on something from an EARLIER meeting. Give:
     earlier_kind  decision, action_item or risk
     about         the earlier thing in plain words with its key numbers, e.g. "proposal to start with a
@@ -107,7 +116,7 @@ Return ids only. Call the tool once."""
 
 QUOTE = {"type": "string", "description": "verbatim from one speaker turn"}
 STR = {"type": "string"}
-READ_SCHEMA = {"type": "object", "required": ["segments", "decisions", "action_items", "risks", "references"],
+READ_SCHEMA = {"type": "object", "required": ["segments", "decisions", "action_items", "risks", "metrics", "references"],
                "properties": {
     "segments": {"type": "array", "items": {"type": "object", "required": ["start", "title"],
                  "properties": {"start": {"type": "string", "description": "HH:MM:SS"}, "title": STR}}},
@@ -120,6 +129,9 @@ READ_SCHEMA = {"type": "object", "required": ["segments", "decisions", "action_i
     "risks": {"type": "array", "items": {"type": "object", "required": ["ref", "description", "severity", "quote"],
               "properties": {"ref": STR, "description": STR, "severity": {"enum": ["low", "medium", "high"]},
                              "raised_by": STR, "mitigation": STR, "project": STR, "quote": QUOTE}}},
+    "metrics": {"type": "array", "items": {"type": "object", "required": ["measure", "for_date", "value", "quote"],
+                "properties": {"measure": STR, "for_date": STR, "value": {"type": "number"}, "breakdown": STR,
+                               "reported_by": STR, "project": STR, "quote": QUOTE}}},
     "references": {"type": "array", "items": {"type": "object",
                    "required": ["earlier_kind", "about", "verb", "vague", "quote"],
                    "properties": {"earlier_kind": {"enum": list(KINDS)}, "about": STR, "verb": {"enum": list(VERBS)},
@@ -193,8 +205,10 @@ def iso_date(s):
         return False
 
 
-def read_gate(body, people, measures=None):
-    """Pass 1: quotes verbatim, people in the directory, real dates, references well formed."""
+def read_gate(body, people, measures=None, daily=None):
+    """Pass 1: quotes verbatim, people in the directory, real dates, measures from the list, references well formed.
+
+    measures: plan measures {name: unit} for decisions; daily: daily measures {name: unit} for metrics."""
     def locate(q):
         q = (q or "").strip()
         i = body.find(q) if len(q) >= 12 else -1
@@ -206,7 +220,7 @@ def read_gate(body, people, measures=None):
         return None if name in people else f"unknown person {name!r}"
 
     def check(data):
-        out, errors = {"segments": [], "decisions": [], "action_items": [], "risks": [], "references": []}, []
+        out, errors = {"segments": [], "decisions": [], "action_items": [], "risks": [], "metrics": [], "references": []}, []
         refs = {}
         for key, kind in (("decisions", "decision"), ("action_items", "action_item"), ("risks", "risk")):
             for it in data.get(key, []):
@@ -225,6 +239,18 @@ def read_gate(body, people, measures=None):
                 else:
                     out[key].append({**it, "quote_start": span[0], "quote_end": span[1]})
                     refs[it["ref"]] = kind
+        for n, it in enumerate(data.get("metrics", [])):
+            span = locate(it.get("quote"))
+            err = ("quote not found verbatim" if not span else
+                   f"unknown daily measure {it.get('measure')!r}; use one of {sorted(daily or {})}"
+                   if it.get("measure") not in (daily or {}) else
+                   f"for_date {it.get('for_date')!r} is not a real YYYY-MM-DD date" if not iso_date(it.get("for_date")) else
+                   "value must be a number" if not isinstance(it.get("value"), (int, float)) or isinstance(it.get("value"), bool)
+                   else person(it.get("reported_by"), False))
+            if err:
+                errors.append((it, f"metric {n} ({it.get('measure')}): {err}"))
+            else:
+                out["metrics"].append({**it, "quote_start": span[0], "quote_end": span[1]})
         for n, it in enumerate(data.get("references", [])):
             span, verb = locate(it.get("quote")), it.get("verb")
             kinds, needs_from = VERBS.get(verb, (set(), False))
@@ -404,17 +430,22 @@ def extract_doc(model, run_dir, path, people):
         cur.execute("SELECT project_id, name FROM kb.projects")
         all_projects = dict(cur.fetchall())
         logins = lookup_logins(cur, attendees, people)
-        cur.execute("SELECT measure, unit, description FROM kb.measures ORDER BY measure")
+        cur.execute("SELECT measure, kind, unit, description FROM kb.measures ORDER BY kind, measure")
         measure_rows = cur.fetchall()
-    measures = {m: u for m, u, _ in measure_rows}
+    measures = {m: u for m, k, u, _ in measure_rows if k == "plan"}
+    daily = {m: u for m, k, u, _ in measure_rows if k == "daily"}
     directory = "\n".join(f"- {n}, {p['title']}" for n, p in people.items())
     header = (f"MEETING: {meta['title']}\nDATE: {meta['date']}\nPROJECT: {project_name}\n"
               f"ATTENDEES (from the invite): {'; '.join(attendees)}\n\nDIRECTORY (valid person names):\n{directory}\n\n"
               f"PROJECTS: {', '.join(sorted(set(all_projects.values()) | {project_name}))}\n\n"
-              "MEASURES (name, unit: meaning):\n" + "\n".join(f"- {m}, {u}: {d}" for m, u, d in measure_rows) + "\n\n")
+              "PLAN MEASURES, for decisions (name, unit: meaning):\n" +
+              "\n".join(f"- {m}, {u}: {d}" for m, k, u, d in measure_rows if k == "plan") +
+              "\n\nDAILY MEASURES, for metrics (name, unit: meaning):\n" +
+              "\n".join(f"- {m}, {u}: {d}" for m, k, u, d in measure_rows if k == "daily") + "\n\n")
 
     # 1. Read: transcript only.
-    read, rejected = ask(model, READ, header + f"TRANSCRIPT:\n{body}", READ_SCHEMA, f"{doc} read", read_gate(body, people, measures))
+    read, rejected = ask(model, READ, header + f"TRANSCRIPT:\n{body}", READ_SCHEMA, f"{doc} read",
+                         read_gate(body, people, measures, daily))
 
     facts, ref_to_id = [], {}
     for key, kind, prefix in (("decisions", "decision", "DE"), ("action_items", "action_item", "A"), ("risks", "risk", "R")):
@@ -424,6 +455,8 @@ def extract_doc(model, run_dir, path, people):
             facts.append({"id": fid, "kind": kind, "doc": doc, **{k: v for k, v in it.items() if k != "ref"},
                           "project": it.get("project") or project_name})
     by_id = {f["id"]: f for f in facts}
+    metrics = [{"id": f"{doc}-M{n}", "doc": doc, **it, "project": it.get("project") or project_name}
+               for n, it in enumerate(read["metrics"], 1)]
 
     # 2. Match: candidates from Postgres as the levels in the room (one login per level), then ids only.
     print(f"  lookups as: {', '.join(logins)}")
@@ -507,7 +540,7 @@ def extract_doc(model, run_dir, path, people):
         "meeting": {"meeting_id": meta["meeting_id"], "title": meta["title"], "date": meta["date"],
                     "teams_channel": meta.get("teams_channel") or None, "project": project_name,
                     "level": min((people[a]["level"] for a in attendees), key=RANK.get), "attendees": attendees},
-        "segments": read["segments"], "facts": facts, "changes": changes,
+        "segments": read["segments"], "facts": facts, "metrics": metrics, "changes": changes,
         "unmatched_references": unmatched, "rejected": rejected,
     }
 
@@ -534,7 +567,7 @@ def main():
         out = extract_doc(model, run_dir, p, people)
         (run_dir / f"{out['doc_id']}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
         flagged = sum(1 for c in out["changes"] if c["flags"])
-        print(f"  -> {len(out['facts'])} facts, {len(out['changes'])} changes ({flagged} flagged for review), "
+        print(f"  -> {len(out['facts'])} facts, {len(out['metrics'])} daily numbers, {len(out['changes'])} changes ({flagged} flagged for review), "
               f"{len(out['unmatched_references'])} unmatched references, {len(out['segments'])} segments, "
               f"{len(out['rejected'])} rejected")
 

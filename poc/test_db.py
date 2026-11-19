@@ -1,7 +1,7 @@
 """Access-control tests for the facts Postgres. Run: uv run python poc/test_db.py   (needs poc/db_setup.sh first)
 
 Builds a throwaway database `leadership_test` from db/01..04, loads a small fixture shaped like the
-D1-D5 story (docs/scenario.md) as ingest_writer, queries as each login, then drops the database.
+D1-D15 story (docs/scenario.md) as ingest_writer, queries as each login, then drops the database.
 Logins connect over the container's local socket, so session_user is the real login (what RLS keys on).
 
 Reporting model: a meeting is visible to its attendees and to everyone at an attendee's level.
@@ -9,6 +9,7 @@ Reporting model: a meeting is visible to its attendees and to everyone at an att
   M2 (Elena vp, Luis sd, David vp)      -> senior directors and VPs
   M3 (Karen ceo, Marcus vp, Elena vp)   -> VPs and the CEO
   M4 (Elena vp, Luis sd)                -> senior directors and VPs
+  M6, M10 (Priya, Ben: engineers)       -> engineers only; no leader, and engineers see no leadership meeting
 """
 import subprocess
 import sys
@@ -56,27 +57,33 @@ INSERT INTO kb.meetings VALUES
  ('M2','Pitch to the VP','2026-02-24',NULL,'PR1','senior_director'),
  ('M3','CEO review','2026-03-10','Executive staff','PR1','vp'),
  ('M4','Approval and plan','2026-03-17',NULL,'PR1','senior_director'),
- ('M5','Implementation check-in','2026-06-16','GDS / Service.AI','PR1','director');
+ ('M5','Delivery check-in','2026-05-18','GDS / Service.AI','PR1','director'),
+ ('M6','Engineering standup','2026-06-02','Service.AI Engineering','PR1','engineer'),
+ ('M10','Engineering standup','2026-06-08','Service.AI Engineering','PR1','engineer');
 INSERT INTO kb.attendance VALUES
  ('M1','P7','chair','senior_director'),('M1','P8','attendee','director'),('M1','P10','attendee','director'),
  ('M2','P4','chair','vp'),('M2','P7','attendee','senior_director'),('M2','P5','attendee','vp'),
  ('M3','P1','chair','ceo'),('M3','P2','attendee','vp'),('M3','P4','attendee','vp'),
  ('M4','P4','chair','vp'),('M4','P7','attendee','senior_director'),
- ('M5','P7','chair','senior_director'),('M5','P8','attendee','director'),('M5','P10','attendee','director');
+ ('M5','P7','chair','senior_director'),('M5','P8','attendee','director'),('M5','P10','attendee','director'),
+ ('M6','P11','chair','engineer'),('M6','P12','attendee','engineer'),
+ ('M10','P11','chair','engineer'),('M10','P12','attendee','engineer');
 INSERT INTO kb.documents (doc_id, meeting_id, title, doc_type, held_on, body) VALUES
  ('D1','M1','Idea','transcript','2026-02-10',{Q}), ('D2','M2','Pitch','transcript','2026-02-24',{Q}),
  ('D3','M3','CEO','transcript','2026-03-10',{Q}), ('D4','M4','Approval','transcript','2026-03-17',{Q}),
- ('D5','M5','Check-in','transcript','2026-06-16',{Q});
+ ('D5','M5','Check-in','transcript','2026-05-18',{Q}),
+ ('D6','M6','Standup','transcript','2026-06-02',{Q}), ('D10','M10','Standup','transcript','2026-06-08',{Q});
 INSERT INTO kb.chunks (chunk_id, doc_id, meeting_id, ordinal, char_start, char_end, body) VALUES
  ('D1-01','D1','M1',1,0,10,'ten dealers'), ('D3-01','D3','M3',1,0,10,'one point five cap');
 INSERT INTO kb.decisions (decision_id, meeting_id, project_id, summary, initial_status, proposed_by, doc_id,
                           quote_start, quote_end, quote, run_id, provenance) VALUES
- ('DE1','M1','PR1','Pilot of 10 dealers','proposed','P7','D1',0,5,'quote','fx','fixture'),
+ ('DE1','M1','PR1','Pilot of 20 dealers','proposed','P7','D1',0,5,'quote','fx','fixture'),
  ('DE2','M1','PR1','Voice input','proposed','P10','D1',0,5,'quote','fx','fixture'),
  ('DE3','M2','PR1','Elena sponsors Service.AI','decided',NULL,'D2',0,5,'quote','fx','fixture'),
- ('DE4','M3','PR1','Year-one cap of 1.5M','decided',NULL,'D3',0,5,'quote','fx','fixture'),
- ('DE5','M4','PR1','Pilot approved at 10 dealers','decided',NULL,'D4',0,5,'quote','fx','fixture'),
- ('DE6','M5','PR1','Pilot expands to 20 dealers','decided',NULL,'D5',0,5,'quote','fx','fixture');
+ ('DE4','M3','PR1','Year-one funding of 2M','decided',NULL,'D3',0,5,'quote','fx','fixture'),
+ ('DE5','M4','PR1','Pilot approved at 20 dealers','decided',NULL,'D4',0,5,'quote','fx','fixture'),
+ ('DE6','M5','PR1','Pilot expands to 50 dealers','decided',NULL,'D5',0,5,'quote','fx','fixture'),
+ ('DE7','M6','PR1','Lower the violence filter on inputs to medium','proposed','P12','D6',0,5,'quote','fx','fixture');
 INSERT INTO kb.action_items (action_id, meeting_id, project_id, owner_id, task, initial_due, doc_id,
                              quote_start, quote_end, quote, run_id, provenance) VALUES
  ('A1','M1','PR1','P8','Cost estimate','2026-02-20','D1',0,5,'quote','fx','fixture'),
@@ -88,7 +95,8 @@ INSERT INTO review.cards (run_id, meeting_id, target_kind, target_id, verb, head
  (1,'M5','decision','DE5','replaces','The pilot grows from 10 to 20 dealers.','quote','{{}}','pending',NULL),
  (1,'M5','decision','DE2','rejects','Voice input is dropped.','quote','{{}}','pending',NULL),
  (1,'M3','action_item','A2','completes','Luis''s business case is done.','quote','{{}}','auto_approved',now()),
- (1,'M5','action_item','A4','completes','Luis''s plan is done.','quote','{{}}','auto_approved',now());
+ (1,'M5','action_item','A4','completes','Luis''s plan is done.','quote','{{}}','auto_approved',now()),
+ (1,'M10','decision','DE7','approves','The violence filter change is decided.','quote','{{}}','pending',NULL);
 INSERT INTO kb.fact_events (fact_kind, fact_id, change, new_value, verb, meeting_id, doc_id, quote_start, quote_end,
                             quote, run_id, provenance, review_id, revoked_at, revoked_by) VALUES
  ('action_item','A1','status','done','completes','M2','D2',0,5,'quote','fx','fixture',NULL,NULL,NULL),
@@ -107,11 +115,18 @@ INSERT INTO kb.fact_links (from_kind, from_id, relation, to_kind, to_id, meeting
  ('decision','DE6','replaces','decision','DE5','M5','D5',0,5,'quote','fx','fixture',NULL,NULL),
  ('decision','DE6','replaces','decision','DE1','M5','D5',0,5,'quote','fx','fixture',NULL,NULL),
  ('decision','DE6','reaffirms','decision','DE2','M5','D5',0,5,'quote','fx','fixture',now(),'u_p7');
+ INSERT INTO kb.metric_readings (reading_id, meeting_id, project_id, measure, for_date, value, breakdown, reported_by,
+                              doc_id, quote_start, quote_end, quote, run_id, provenance) VALUES
+ ('D6-M1','M6','PR1','daily_active_dealers','2026-06-01',12,NULL,'P11','D6',0,5,'quote','fx','fixture'),
+ ('D6-M2','M6','PR1','daily_active_dealers','2026-06-04',62,NULL,'P12','D6',0,5,'quote','fx','fixture'),
+ ('D6-M3','M6','PR1','guardrail_interventions','2026-06-01',9,NULL,'P12','D6',0,5,'quote','fx','fixture'),
+ ('D6-M4','M6','PR1','guardrail_interventions','2026-06-01',6,'violence filter','P12','D6',0,5,'quote','fx','fixture'),
+ ('D10-M1','M10','PR1','daily_active_dealers','2026-06-04',31,NULL,'P11','D10',0,5,'quote','fx','fixture');
 """
 
-MEASURE_FIXTURE = """UPDATE kb.decisions SET measure = 'pilot_dealers', amount = 10 WHERE decision_id IN ('DE1', 'DE5');
-UPDATE kb.decisions SET measure = 'pilot_dealers', amount = 20 WHERE decision_id = 'DE6';
-UPDATE kb.decisions SET measure = 'year_one_budget_cap', amount = 1500000 WHERE decision_id = 'DE4';
+MEASURE_FIXTURE = """UPDATE kb.decisions SET measure = 'pilot_dealers', amount = 20 WHERE decision_id IN ('DE1', 'DE5');
+UPDATE kb.decisions SET measure = 'pilot_dealers', amount = 50 WHERE decision_id = 'DE6';
+UPDATE kb.decisions SET measure = 'year_one_budget', amount = 2000000 WHERE decision_id = 'DE4';
 """  # fixture setup only, as the owner
 
 DECISIONS = "SELECT decision_id FROM kb.decisions"
@@ -138,19 +153,39 @@ def main():
 
 
 def run_tests():
-    # Who sees which meeting: attended, or someone at your level attended. Seniority alone gives nothing.
+    # Who sees which meeting: attended, or someone at your level attended. Rank gives nothing.
     expect("Ana (director, attended M1, M5) meetings", ids(MEETINGS, "u_p8"), ["M1", "M5"])
-    expect("Grace (director, attended nothing) meetings by level", ids(MEETINGS, "u_p9"), ["M1", "M5"])
+    expect("Tomás (director) meetings", ids(MEETINGS, "u_p10"), ["M1", "M5"])
     expect("Luis (senior director) meetings", ids(MEETINGS, "u_p7"), ["M1", "M2", "M4", "M5"])
     expect("Elena (vp) meetings", ids(MEETINGS, "u_p4"), ["M2", "M3", "M4"])
-    expect("Hannah (vp, attended nothing) meetings by level", ids(MEETINGS, "u_p6"), ["M2", "M3", "M4"])
+    expect("Marcus (vp, attended only M3) meetings by level", ids(MEETINGS, "u_p2"), ["M2", "M3", "M4"])
     expect("Karen (ceo) meetings: only the one a CEO attended", ids(MEETINGS, "u_p1"), ["M3"])
     expect("svc_director meetings", ids(MEETINGS, "svc_director"), ["M1", "M5"])
     # Level logins (used by extraction) see exactly what anyone at that level sees.
-    for svc, person in [("svc_director", "u_p8"), ("svc_senior_director", "u_p7"), ("svc_vp", "u_p4"), ("svc_ceo", "u_p1")]:
+    for svc, person in [("svc_engineer", "u_p11"), ("svc_director", "u_p8"), ("svc_senior_director", "u_p7"), ("svc_vp", "u_p4"), ("svc_ceo", "u_p1")]:
         expect(f"{svc} sees what {person} sees", (ids(MEETINGS, svc), rows(STATUS, svc)),
                (ids(MEETINGS, person), rows(STATUS, person)))
     expect("Karen decisions", ids(DECISIONS, "u_p1"), ["DE4"])
+
+    # Engineers and leaders never share a meeting, so neither sees the other's.
+    expect("Priya (engineer) meetings: standups only", ids(MEETINGS, "u_p11"), ["M10", "M6"])
+    expect("Maya (engineer, attended nothing here) sees standups by level", ids(MEETINGS, "u_p15"), ["M10", "M6"])
+    expect("Priya decisions: no leadership decisions", ids(DECISIONS, "u_p11"), ["DE7"])
+    for login, who in [("u_p1", "Karen"), ("u_p4", "Elena"), ("u_p7", "Luis"), ("u_p8", "Ana"), ("u_p10", "Tomás")]:
+        expect(f"{who} sees no standup and no daily number", (
+            [m for m in ids(MEETINGS, login) if m in ("M6", "M10")],
+            rows("SELECT count(*) FROM kb.metric_readings", login), rows("SELECT count(*) FROM kb.daily_metrics", login)),
+            ([], ["0"], ["0"]))
+    expect("ao_catalog (director level) sees no daily number", rows("SELECT count(*) FROM kb.daily_metrics", "ao_catalog"), ["0"])
+    denied("ao_catalog reads metric quotes", "SELECT quote FROM kb.metric_readings", "ao_catalog")
+
+    # Daily numbers: the latest report per day wins; the corrected flag shows a change.
+    DAILY = ("SELECT measure || ' ' || for_date || ' ' || coalesce(breakdown, 'total') || '=' || value::int || "
+             "CASE WHEN corrected THEN ' corrected' ELSE '' END FROM kb.daily_metrics ORDER BY 1")
+    expect("Priya daily numbers (June 4 corrected from 62 to 31)", rows(DAILY, "u_p11"), [
+        "daily_active_dealers 2026-06-01 total=12", "daily_active_dealers 2026-06-04 total=31 corrected",
+        "guardrail_interventions 2026-06-01 total=9", "guardrail_interventions 2026-06-01 violence filter=6"])
+    expect("all readings kept, including the wrong one", rows("SELECT count(*) FROM kb.metric_readings", "u_p11"), ["5"])
     expect("Ana decisions", ids(DECISIONS, "u_p8"), ["DE1", "DE2", "DE6"])
     expect("Ana chunks", ids("SELECT chunk_id FROM kb.chunks", "u_p8"), ["D1-01"])
     expect("Karen chunks", ids("SELECT chunk_id FROM kb.chunks", "u_p1"), ["D3-01"])
@@ -176,11 +211,12 @@ def run_tests():
 
     # Measures: "how many dealers" is a column read, current per person.
     DEALERS = "SELECT decision_id || '=' || amount::int FROM kb.decisions_current WHERE measure='pilot_dealers' AND is_current ORDER BY 1"
-    expect("Ana dealers now", rows(DEALERS, "u_p8"), ["DE6=20"])
-    expect("Luis dealers now", rows(DEALERS, "u_p7"), ["DE6=20"])
-    expect("Elena dealers now (no D5)", rows(DEALERS, "u_p4"), ["DE5=10"])
+    expect("Ana dealers now", rows(DEALERS, "u_p8"), ["DE6=50"])
+    expect("Luis dealers now", rows(DEALERS, "u_p7"), ["DE6=50"])
+    expect("Elena dealers now (no D5)", rows(DEALERS, "u_p4"), ["DE5=20"])
     expect("Karen dealers (not in D3)", rows(DEALERS, "u_p1"), [])
-    expect("ao_catalog reads measure values", rows(DEALERS, "ao_catalog"), ["DE6=20"])
+    expect("Priya dealers (no leadership meeting)", rows(DEALERS, "u_p11"), [])
+    expect("ao_catalog reads measure values", rows(DEALERS, "ao_catalog"), ["DE6=50"])
 
     # Links: both ends and the meeting visible; revoked links never count.
     expect("Ana links", rows(LINKS, "u_p8"), ["DE6 replaces DE1"])
@@ -229,6 +265,7 @@ def run_tests():
     expect("Luis cards", ids("SELECT review_id FROM review.cards", "u_p7"), ["1", "2", "4"])
     expect("Elena cards (A2 card only: no D5)", ids("SELECT review_id FROM review.cards", "u_p4"), ["3"])
     expect("Karen cards (A2 is a D2 task she can't see)", ids("SELECT review_id FROM review.cards", "u_p1"), [])
+    expect("Priya cards: the standup card only", ids("SELECT review_id FROM review.cards", "u_p11"), ["5"])
     denied("Ana (not a reviewer) reads cards", "SELECT headline FROM review.cards", "u_p8")
     psql("UPDATE review.cards SET state='approved', reviewer='u_p7', decided_at=now() WHERE review_id=1", "u_p7")
     expect("Luis approves a card", rows("SELECT state || ' by ' || reviewer FROM review.cards WHERE review_id=1", "u_p7"),

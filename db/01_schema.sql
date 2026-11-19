@@ -16,12 +16,14 @@ CREATE SCHEMA IF NOT EXISTS review AUTHORIZATION kb_owner;
 CREATE SCHEMA IF NOT EXISTS kb_private AUTHORIZATION kb_owner;
 SET ROLE kb_owner;
 
--- Leadership levels. Ordered for display only; a higher level does NOT see lower meetings.
+-- Levels. Ordered for display only; no level sees another level's meetings unless someone at it attended.
+-- engineer: the Service.AI engineering team. Its standups are seen only by engineers, and engineers see
+-- no leadership meeting, because no one at the other's level attends.
 CREATE TABLE IF NOT EXISTS kb.levels (
     level text PRIMARY KEY,
     rank  int  NOT NULL UNIQUE
 );
-INSERT INTO kb.levels VALUES ('director', 0), ('senior_director', 1), ('vp', 2), ('ceo', 3)
+INSERT INTO kb.levels VALUES ('engineer', 0), ('director', 1), ('senior_director', 2), ('vp', 3), ('ceo', 4)
 ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS kb.people (
@@ -102,21 +104,28 @@ CREATE TABLE IF NOT EXISTS kb.runs (
     started_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Measures: the quantities leaders ask about ("how many dealers", "when is launch", "what is the budget").
--- A decision that sets one stores its value in columns, so the answer is a query, not text parsing.
+-- Measures: the quantities people ask about.
+--   plan   set by a decision ("how many dealers", "when is launch", "what is the budget"); the decision
+--          stores the value in columns, so the answer is a query, not text parsing.
+--   daily  reported for one day in a standup ("dealers active yesterday"); stored in kb.metric_readings.
 CREATE TABLE IF NOT EXISTS kb.measures (
     measure     text PRIMARY KEY,
+    kind        text NOT NULL CHECK (kind IN ('plan', 'daily')),
     unit        text NOT NULL CHECK (unit IN ('count', 'usd', 'date', 'percent', 'hours', 'days')),
     description text NOT NULL
 );
 INSERT INTO kb.measures VALUES
-    ('pilot_dealers',        'count',   'Number of dealers in the pilot'),
-    ('launch_date',          'date',    'Date the pilot or product launches'),
-    ('year_one_cost',        'usd',     'Planned year-one cost: the working budget or cost estimate'),
-    ('year_one_budget_cap',  'usd',     'Hard ceiling on year-one spend'),
-    ('diagnosis_speedup',    'percent', 'Target reduction in diagnosis time'),
-    ('warranty_savings',     'usd',     'Target warranty savings per year'),
-    ('roi_checkpoint_days',  'days',    'Days after launch before the ROI checkpoint')
+    ('pilot_dealers',          'plan',  'count',   'Number of dealers in the pilot'),
+    ('launch_date',            'plan',  'date',    'Date the pilot goes live at dealers (delivery deadline)'),
+    ('year_one_cost',          'plan',  'usd',     'Projected or estimated year-one cost'),
+    ('year_one_budget',        'plan',  'usd',     'Year-one funding approved for the project'),
+    ('diagnosis_speedup',      'plan',  'percent', 'Target reduction in diagnosis time'),
+    ('warranty_savings',       'plan',  'usd',     'Target warranty savings per year'),
+    ('roi_checkpoint_days',    'plan',  'days',    'Days after launch before the ROI checkpoint'),
+    ('daily_active_dealers',   'daily', 'count',   'Dealers whose technicians used Service.AI that day'),
+    ('daily_conversations',    'daily', 'count',   'Technician conversations with Service.AI that day'),
+    ('guardrail_interventions','daily', 'count',   'Answers blocked or changed by AWS Bedrock Guardrails that day'),
+    ('support_escalations',    'daily', 'count',   'Conversations handed to the technical support desk that day')
 ON CONFLICT DO NOTHING;
 
 -- Facts. Each states one subject. embedding = Cohere embed v4 (1024) of the summary/task/description,
@@ -174,6 +183,27 @@ CREATE TABLE IF NOT EXISTS kb.risks (
     run_id      text NOT NULL REFERENCES kb.runs,
     provenance  text NOT NULL CHECK (provenance IN ('llm_extracted', 'fixture'))
 );
+
+-- Daily numbers reported in a meeting (standups): one row per measure, day and breakdown.
+-- breakdown NULL is the day's total; a breakdown (e.g. a guardrail reason) is one part of that total.
+-- A later report for the same measure, day and breakdown is a correction; kb.daily_metrics keeps the latest.
+CREATE TABLE IF NOT EXISTS kb.metric_readings (
+    reading_id  text PRIMARY KEY,
+    meeting_id  text NOT NULL REFERENCES kb.meetings,
+    project_id  text NOT NULL REFERENCES kb.projects,
+    measure     text NOT NULL REFERENCES kb.measures,
+    for_date    date NOT NULL,                  -- the day the number is about (usually the day before)
+    value       numeric NOT NULL,
+    breakdown   text,                           -- NULL = total for the day
+    reported_by text REFERENCES kb.people,
+    doc_id      text NOT NULL REFERENCES kb.documents,
+    quote_start int  NOT NULL,
+    quote_end   int  NOT NULL,
+    quote       text NOT NULL,
+    run_id      text NOT NULL REFERENCES kb.runs,
+    provenance  text NOT NULL CHECK (provenance IN ('llm_extracted', 'fixture'))
+);
+CREATE INDEX IF NOT EXISTS metric_readings_day_idx ON kb.metric_readings (project_id, measure, for_date);
 
 -- A change to an existing fact, said in a later meeting. Written by the verbs in poc/extract.py:
 --   change  applies to     new_value                                         verb

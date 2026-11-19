@@ -6,22 +6,23 @@ Leaders ask questions like "how many dealers are in the pilot?" or "what are Lui
 
 - **Cite the source.** Every fact keeps the verbatim quote it came from, with speaker, meeting and time.
 - **Be complete.** Facts are database rows, so "all decisions about X" is a query, not a text search.
-- **Know only what reached you.** You see a meeting if you attended it or someone at your level did. Seniority alone gives nothing: the CEO knows a project only from meetings a CEO was in. Postgres enforces this; the LLM is never trusted with it.
+- **Know only what reached you.** You see a meeting if you attended it or someone at your level did. Rank gives nothing: the CEO knows a project only from meetings a CEO was in, and the engineering team's standups never reach a leader (or the reverse). Postgres enforces this; the LLM is never trusted with it.
 - **Follow change over time.** When a later meeting approves, replaces, withdraws or completes something, that is added as a new event. Nothing is overwritten, and your current picture changes only when you can see the meeting that changed it.
 
 Everything is fictional. `PROVENANCE.md` explains what is synthetic and what is generated.
 
-## Scenario: Service.AI, from idea to implementation
+## Scenario: Service.AI, from idea to the first weeks in production
 
-Service.AI is an assistant that answers Bobcat dealer technicians' repair questions from service manuals. Five short meetings (about 10 minutes each) follow it up the hierarchy and back down. Details and the expected facts are in `docs/scenario.md`.
+Service.AI is the company's first AI-powered assistant for Bobcat dealer technicians: it helps them troubleshoot equipment and get to critical service information faster, answering from the service manuals with citations. Fifteen meetings of about 5 minutes follow it. Details and the expected facts are in `docs/scenario.md`.
 
 | Doc | Date | Who | Visible to | What happens |
 |---|---|---|---|---|
-| D1 | Feb 10 | Luis Moreno (Senior Director, Global Data Science), Ana Costa (Director, GDS ML Platform), Tomás Rivera (Director, Technical Support) | directors, senior directors | The idea. Proposals only: build Service.AI, a 10-dealer pilot, build on Bedrock, voice input. |
-| D2 | Feb 24 | Elena Park (VP, AI Transformation Office), Luis, David Okafor (VP Aftermarket & Service) | senior directors, VPs | The pitch: faster diagnosis, warranty savings. Elena sponsors it. |
-| D3 | Mar 10 | Karen Holt (Chief Executive Officer), Marcus Webb (Chief Financial Officer), Elena | VPs, the CEO | The money: a $1.5M year-one cap, don't buy the vendor tool, an ROI check after launch. |
-| D4 | Mar 17 | Elena, Luis | senior directors, VPs | The approval comes back down: 10 dealers, June 1, Bedrock, a $1.2M working budget. |
-| D5 | Jun 16 | Luis, Ana, Tomás | directors, senior directors | Three months later: 20 dealers, launch moves to July 15, cost rises to $1.45M, voice input dropped. |
+| D1 | Feb 10 | Luis Moreno (Senior Director, Global Data Science), Ana Costa (Director, GDS ML Platform), Tomás Rivera (Director, Technical Support) | directors, senior directors | The idea. Proposals only: build Service.AI on AWS Bedrock, voice input, a 20-dealer pilot, delivered by August 1. |
+| D2 | Feb 24 | Elena Park (VP, AI Transformation Office), Luis, David Okafor (VP Aftermarket & Service) | senior directors, VPs | The pitch. David adds fault code lookup, warranty information, parts lookup and engine diagnostics; projected cost $1.5M. Elena sponsors it. |
+| D3 | Mar 10 | Karen Holt (Chief Executive Officer), Marcus Webb (Chief Financial Officer), Elena | VPs, the CEO | Approval. Karen wants the first AI product to succeed: $2M funding, live by June 1, go beyond 20 dealers if the budget allows, ROI check after 90 days. |
+| D4 | Mar 17 | Elena, Luis | senior directors, VPs | The approval comes back down: $2M, June 1 replaces August 1, the pilot may grow. |
+| D5 | May 18 | Luis, Ana, Tomás | directors, senior directors | Delivery: 50 dealers, voice input dropped, warranty and parts lookup moved to phase two, estimate $1.8M. |
+| D6–D15 | Jun 2–15 | Priya Raman (Senior SWE), Ben, Sofia, Jordan, Maya (intern) | engineers only | Daily standups: dealers active, conversations, guardrail interventions ("How can I perform an injector test?" blocked as medical advice), escalations, open decisions. |
 
 Each transcript has a header written by the uploader: title, date, Teams channel, project, attendees from the invite, and the lowest attendee's level (a label; access comes from attendance). Then timestamped speaker turns.
 
@@ -56,7 +57,7 @@ flowchart TB
 
     subgraph DB["Facts Postgres: leadership-pg"]
         direction TB
-        KB["projects, meetings, attendance, documents,<br/>chunks, decisions, action_items, risks"]
+        KB["projects, meetings, attendance, documents,<br/>chunks, decisions, action_items, risks,<br/>metric_readings (daily numbers)"]
         EV["fact_events, fact_links<br/>(append-only; undo = revoked_at)"]
         RLS{"Row-level security:<br/>you or someone at your level attended"}
     end
@@ -93,14 +94,15 @@ Extraction reads one transcript and the database. It never reads earlier run fil
 
    | List | What one item holds | Example from D5 |
    |---|---|---|
-   | `decisions` | one subject each: summary, `decided` or `proposed`, proposer, quote | "Pilot goes from 10 to 20 dealers" |
-   | `action_items` | owner, task, due date, quote | Ana: Bedrock guardrails, 2026-07-01 |
+   | `decisions` | one subject each: summary, `decided` or `proposed`, proposer, quote | "Pilot goes from 20 to 50 dealers" |
+   | `action_items` | owner, task, due date, quote | Ana: AWS Bedrock Guardrails, 2026-05-27 |
    | `risks` | description, severity, raised by, mitigation, quote | Ana: cost per conversation, medium |
-   | `references` | a statement acting on something earlier: a verb, what it's about, the new fact it comes from, `vague`, quote | `replaces` "the agreed pilot of ten dealers", from the 20-dealer decision |
+   | `metrics` | a daily number: measure, day, value, breakdown (e.g. a guardrail reason), reporter, quote | D7: `guardrail_interventions` 2026-06-02 = 5, "denied topic" |
+   | `references` | a statement acting on something earlier: a verb, what it's about, the new fact it comes from, `vague`, quote | `replaces` "the pilot of twenty dealers", from the 50-dealer decision |
    | `segments` | timestamp where an agenda topic starts, title | `00:01:55` "What changed" |
 
    Because this model never sees an earlier fact, a summary can't repeat something the audience isn't cleared for.
-3. **Candidates from Postgres.** Each reference, and each new decision, is embedded (Cohere embed v4). The script then queries as **one service login per level present in the meeting** (`svc_director`, `svc_senior_director`, `svc_vp`, `svc_ceo`; none has attendance of its own). Since you see a meeting when someone at your level attended, a level's login sees exactly what any attendee at that level sees, so D5 (Luis, Ana, Tomás) needs two logins, and a 20-person meeting needs at most four. Each login keeps one connection for the document. It asks for the closest current facts in the same project (`pgvector`), and row-level security filters each answer. The union, top 5, is the candidate list, so nothing outside what someone in the room could see is ever a candidate. An attendee whose level changed since an earlier meeting is also looked up as their own login, because they still see that meeting through their own attendance.
+3. **Candidates from Postgres.** Each reference, and each new decision, is embedded (Cohere embed v4). The script then queries as **one service login per level present in the meeting** (`svc_engineer`, `svc_director`, `svc_senior_director`, `svc_vp`, `svc_ceo`; none has attendance of its own). Since you see a meeting when someone at your level attended, a level's login sees exactly what any attendee at that level sees, so D5 (Luis, Ana, Tomás) needs two logins, a standup needs one (`svc_engineer`, which never sees a leadership fact), and any meeting needs at most five. Each login keeps one connection for the document. It asks for the closest current facts in the same project (`pgvector`), and row-level security filters each answer. The union, top 5, is the candidate list, so nothing outside what someone in the room could see is ever a candidate. An attendee whose level changed since an earlier meeting is also looked up as their own login, because they still see that meeting through their own attendance.
 4. **Pass 2: match by id.** A small call sees each reference with its candidates and returns ids only: which candidates it acts on, whether it's confident, and which current decisions a new decision contradicts without saying so.
 5. **Gates in code.** Quotes must appear exactly in the transcript (position stored), people must be in the directory, dates must be real, verbs must fit the kind of fact, and pass-2 ids must come from that item's candidate list. A failing item goes back to the model once, then is dropped and listed under `rejected`. References with no match go to `unmatched_references`.
 6. **Saved output.** `extraction/runs/RUN/D#.json` (facts, changes with flags, provenance: model, prompt hash, git commit, transcript hash) and `raw.jsonl` (every model call).
@@ -112,11 +114,11 @@ Extraction reads one transcript and the database. It never reads earlier run fil
 Ingestion writes one document as the insert-only login `ingest_writer`, in one transaction. Its only Bedrock call is the batch of fact embeddings.
 
 1. **The meeting.** One row in `meetings` (with project and channel), one per invitee in `attendance` (with their level), the whole transcript in `documents`, and search `chunks` cut on speaker turns along the model's segments.
-2. **New facts** go into `decisions`, `action_items` and `risks`, each with its quote and position, project, embedding, run id and `provenance = llm_extracted`.
+2. **New facts** go into `decisions`, `action_items` and `risks`, each with its quote and position, project, embedding, run id and `provenance = llm_extracted`. Daily numbers go into `metric_readings`, also with their quote.
 3. **Each change to an earlier fact becomes a card.** A card is visible to people who can see both the meeting and the earlier fact.
    - **Not flagged:** applied at once as rows in `fact_events` (status, due date, owner) and `fact_links`, with `provenance = auto_rule`. The card shows in the review page's **Applied automatically** tab.
    - **Flagged** (`vague`, `unsure_match`, `conflict`, or `changed_later` when a later meeting already changed the fact): nothing is written. It waits under **Waiting for you**.
-4. **Review** runs as the reviewer's own Postgres login (Luis, Elena or Karen).
+4. **Review** runs as the reviewer's own Postgres login (Luis, Elena, Karen, or Priya for the standups).
    - **Approve** writes the rows with `provenance = reviewer`. **Keep both** (for `replaces`) and **Reject** write nothing; the name and note are kept.
    - **Undo** (on an automatic or approved change) calls `review.undo_card`, which sets `revoked_at` and `revoked_by` on the card's rows. Nothing is deleted, and the views ignore revoked rows.
 
@@ -128,30 +130,48 @@ Ingestion writes one document as the insert-only login `ingest_writer`, in one t
 
 | File | Creates |
 |---|---|
-| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p10`, no `u_p3`), one per level (`svc_director`, `svc_senior_director`, `svc_vp`, `svc_ceo`; no attendance; extraction's lookups and tests), `ingest_writer`, `ao_catalog`, and the owner role. Passwords come from `.env`, generated on first run. |
-| `01_schema.sql` | `levels`, `people`, `projects`, `meetings`, `attendance`, `documents`, `chunks`, `runs`, `decisions`, `action_items`, `risks`, `fact_events`, `fact_links`, `review.runs`, `review.cards`. |
-| `02_access.sql` | The access rule (`kb.can_see_meeting`: you or someone at your level attended), row-level security on every table, both-ends rules for changes, links and cards, `review.undo_card`, the `*_current` views (with `is_current`), the history views, `decision_threads`, and grants: no login can delete; `ao_catalog` gets only structural columns. |
-| `03_people.sql` | The nine people and their levels, standing in for an HR directory. |
+| `00_roles.sql` | Logins: one per person (`u_p1`…`u_p15`; P3, P6, P9 unused), one per level (`svc_engineer`, `svc_director`, `svc_senior_director`, `svc_vp`, `svc_ceo`; no attendance; extraction's lookups and tests), `ingest_writer`, `ao_catalog`, and the owner role. Passwords come from `.env`, generated on first run. |
+| `01_schema.sql` | `levels`, `people`, `projects`, `meetings`, `attendance`, `documents`, `chunks`, `runs`, `decisions`, `action_items`, `risks`, `metric_readings`, `fact_events`, `fact_links`, `review.runs`, `review.cards`. |
+| `02_access.sql` | The access rule (`kb.can_see_meeting`: you or someone at your level attended), row-level security on every table, both-ends rules for changes, links and cards, `review.undo_card`, the `*_current` views (with `is_current`), the history views, `decision_threads`, `daily_metrics` (latest report per day, corrections applied), and grants: no login can delete; `ao_catalog` gets only structural columns. |
+| `03_people.sql` | The twelve people and their levels (seven leaders, five engineers), standing in for an HR directory. |
 | `04_catalog.sql` | Descriptions of every table and column Auto-Ontology catalogs. A comment ending in "Joins kb.table.column." declares a join. |
 
-**Measures.** `kb.measures` lists the quantities leaders ask about (pilot dealers, launch date, year-one cost, budget cap, …). A decision that fixes one stores the value in `measure`, `amount` and `on_date`, checked in code against the list. So "how many dealers?" is a column read, and a same-measure, different-value decision is flagged as a conflict by a rule, not by the model.
+**Measures.** `kb.measures` lists the quantities people ask about. **Plan** measures (pilot dealers, launch date, year-one cost, year-one budget, …) are set by decisions: the value goes in `measure`, `amount` and `on_date`, checked in code against the list. So "how many dealers?" is a column read, and a same-measure, different-value decision is flagged as a conflict by a rule, not by the model. **Daily** measures (dealers active, conversations, guardrail interventions, support escalations) are reported in standups and stored in `kb.metric_readings`. `kb.daily_metrics` keeps the latest report per day, so "June 4 was 31, not 62" replaces the earlier number and is marked `corrected`. Auto-Ontology charts that view.
 
-**Threads.** `kb.decision_threads` follows visible `approves` and `replaces` links back to the earliest decision, so the D1 proposal, the D4 decision and the D5 decision share one `thread_id` for Luis. For Ana, who can't see D4, the D1 proposal and the D5 decision form the thread.
+**Threads.** `kb.decision_threads` follows visible `approves` and `replaces` links back to the earliest decision, so the D1 proposal of 20 dealers, the D4 decision and the D5 decision of 50 share one `thread_id` for Luis. For Ana, who can't see D4, the D1 proposal and the D5 decision form the thread.
 
-**Tests**, all on throwaway databases: `uv run python poc/test_db.py` (66 access checks on the D1–D5 story), `poc/test_pipeline.py` (ingest, auto-approval, flags and candidate visibility, with fake embeddings), `poc/test_extract.py` (the gates, no database or model).
+**Tests**, all on throwaway databases: `uv run python poc/test_db.py` (85 access checks on the D1–D15 story, including engineers and leaders never seeing each other's meetings), `poc/test_pipeline.py` (ingest, auto-approval, flags, candidate visibility and daily numbers with a correction, with fake embeddings), `poc/test_extract.py` (the gates, no database or model).
 
 ### 4. How Auto-Ontology connects (`ao/`)
 
 Auto-Ontology builds a description of what our tables mean and how they join. It never reads transcripts.
 
 1. **Running it.** `./ao/up.sh` starts it in Finch from the git submodule `ao/auto-ontology` (upstream commit c4495670; its code is not edited, see step 5). That brings up its backend, catalog ingestion service, web UI, its own Postgres, and a LiteLLM proxy that sends its model calls to Bedrock (GPT-6.1 Terra, GPT-5.6 Terra, Cohere embed and rerank). Everything listens only on localhost.
-2. **The catalog connection.** It catalogs our database with the `ao_catalog` login. That login is director level with no attendance, so it sees the meetings a director attended (D1 and D5), and only structural columns: never quotes, transcript text, chunks or embeddings.
+2. **The catalog connection.** It catalogs our database with the `ao_catalog` login. That login is director level with no attendance, so it sees the meetings a director attended (D1 and D5), never the standups, and only structural columns: never quotes, transcript text, chunks or embeddings.
 3. **Catalog ingest** (at startup, daily, or `task ao:refresh`): lists the tables and views it can see (reference tables, projects, the `*_current` views, the change history views, `decision_threads`), profiles the columns, samples values, and embeds them. A wrapper hook (`ao/wrapper/catalog_hints.py`) adds our descriptions from `db/04_catalog.sql` and the joins: real foreign keys from `pg_constraint` (upstream reads `information_schema`, which hides them from `ao_catalog`) plus the joins declared in view column comments.
 4. **Compile** (`task ao:refresh`, or `task ao:rebuild` from scratch): the model names a business term for each table ("Current Decision", "Decision Change", "Leadership Meeting", …), writes descriptions, maps columns, and turns the joins into the join paths chat uses. The hook keeps declared joins that look empty to `ao_catalog` (most changes happen in meetings no director attended).
 5. **Chat runs as the person asking.** Its chat writes SQL from the catalog, then runs it as the signed-in person's own Postgres login (Karen → `u_p1`, Ana → `u_p8`), so our row-level security decides every answer, the same rule `demo_questions.py` shows. A small startup wrapper in `ao/wrapper/` does this without editing Auto-Ontology's files. It reuses the hook Auto-Ontology has for running Databricks queries as the signed-in user, maps the account's email to a login, opens that login read-only, and refuses any account with no mapping (including the admin). The backend port 3001 is not published, so only the signed-in UI can reach it.
-6. **What you see in its UI** (http://localhost:3000): the terms, their columns and joins, and the chat. Sign in at http://localhost:3000 (not 127.0.0.1, which the sign-in rejects as "Invalid origin") as a person with `ao/.users.env` (created by `./ao/add_users.sh`: Karen, Elena, Luis, Ana); the admin login in `ao/.env` can manage the ontology but not chat.
+6. **What you see in its UI** (http://localhost:3000): the terms, their columns and joins, and the chat. Sign in at http://localhost:3000 (not 127.0.0.1, which the sign-in rejects as "Invalid origin") as a person with `ao/.users.env` (created by `./ao/add_users.sh`: Karen, Elena, Luis, Ana, Priya); the admin login in `ao/.env` can manage the ontology but not chat.
 
-The catalog stays at director level on purpose. Tables, columns and joins are the same for everyone, and the catalog's sample values are shown to every user and given to the model, so a catalog that saw more meetings would leak.
+The catalog stays at director level on purpose. Tables, columns and joins are the same for everyone, and the catalog's sample values are shown to every user and given to the model, so a catalog that saw more meetings would leak. The cost: `daily_metrics` has no rows for the catalog login, so compile knows it only from its columns and our comments. Priya's chat still reads the standup rows through her own login.
+
+### SQL comments or an Apache Ossie file
+
+We describe tables and joins in `db/04_catalog.sql`, and compile generates the model from them. An [Apache Ossie](https://ossie.apache.org/) YAML file is the alternative: a finished semantic model (datasets, fields, relationships, metrics). Auto-Ontology already imports and exports Ossie, through Settings → Import / Export or `POST /api/model/import` and `/api/model/export`.
+
+Why comments for now: they sit next to the DDL, any tool reading the Postgres catalog sees them, and they need only a small hook, with no upstream edits. Switching wouldn't fix any of the gaps listed under Scalability, and the choice can be reversed later.
+
+**The risk is model drift.** Compile is an LLM step, so each `task ao:rebuild` can rename terms or change join paths without anyone noticing. Before prod, decide who owns the model:
+
+1. **Compile owns it** (today). Cheap, but it can drift.
+2. **A reviewed file owns it** (recommended). After each compile, export the Ossie YAML, commit it and review the diff like code. If a recompile drifts, import the approved version back. The comments stay as compile input, so the pipeline doesn't change.
+3. **A hand-written Ossie file owns it.** Worth it only if other tools (BI, Snowflake, other agents) need the same definitions, or you need metrics.
+
+**What writing the model by hand would cost.** In November 2026, compile produced 15 terms, 66 column attributes and 28 joins, all of which you'd maintain yourself. Every schema change means editing both the view and the YAML. Descriptions would live in both `04_catalog.sql` and the YAML. Before relying on import, test what a later compile does to imported terms (they are stored with source `model_interchange`): whether it leaves them alone or adds duplicates.
+
+**Ossie's one-table-per-dataset limit.** An Ossie dataset maps to one table or view, while an Auto-Ontology term can map to several. On export, Auto-Ontology keeps the table with the most mapped columns and drops the rest, logging only a warning (`_project_terms_onto_one_table` in `model_interchange/service.py`). Today every term maps to exactly one table or view, so nothing is lost. The limit would matter if prod split a concept across tables (archive, per-region or history tables) or if a compile merged two views into one term. The workaround is one view per concept, which chat already uses. Check export logs for the warning.
+
+**Either way:** a typo in a `Joins kb.<table>.<column>.` comment fails silently. Add a test that every declared join points to a real table and column.
 
 
 ## Scalability
@@ -171,6 +191,7 @@ What needs work:
 4. **Auto-Ontology's chat trusts its own sign-in.** Answers are per person, but all person logins share one password in this PoC, its admins can read stored conversations, and chat answers carry no quotes.
 5. **Real transcripts are messier.** Speech-to-text errors will make exact-quote matching fail more often. These transcripts were written by an LLM, so accuracy here is likely optimistic.
 6. **It runs on one laptop**, with SSO credentials that expire about every 8 hours (`task creds`).
+7. **The semantic model can drift.** Each Auto-Ontology compile can rename terms or change joins. See "SQL comments or an Apache Ossie file" above.
 
 ## Running with Docker Desktop instead of Finch (Windows)
 
@@ -283,7 +304,7 @@ The scripts call `finch`. If the Finch VM won't start (on one corporate laptop `
 | `task ao:rebuild` | Rebuild the ontology from scratch, after editing `db/04_catalog.sql` or a compile that ran while credentials were expired. |
 | `task reset` | Wipe the facts database back to the people (asks first). |
 | `task test` | The access tests (`poc/test_db.py`) on a throwaway database. |
-| `task ao:users` | Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana). Passwords go to `ao/.users.env`. |
+| `task ao:users` | Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana, Priya). Passwords go to `ao/.users.env`. |
 | `task ao:logins` | Which Postgres login each recent chat question ran as. |
 | `task ao:pgadmin` | Optional pgAdmin web view of both databases on http://127.0.0.1:5050 (sign-in in `ao/.env`). `STOP=1` stops it. |
 
@@ -294,15 +315,16 @@ Step-by-step script with what to say and the Auto-Ontology questions to ask: `do
 
 ```bash
 task creds           # if AWS SSO has expired
-task demo:upto4      # wipe, extract+ingest D1-D4 in order, refresh Auto-Ontology, compare four people
+task demo:upto4      # wipe, extract+ingest D1-D4 in order, refresh Auto-Ontology, compare by level
 ```
 
-| Person | Sees | So "how many dealers?" | "What is the year-one cost?" |
+| Person | Sees | "How many dealers?" | "Year-one cost or funding?" |
 |---|---|---|---|
-| Ana (director) | D1 | 10, only a proposal | not in her meetings |
-| Luis (senior director) | D1, D2, D4 | 10, decided in D4 (approving his D1 proposal) | $1.2M working budget |
-| Elena (VP) | D2, D3, D4 | 10, decided in D4 | $1.2M budget, and the CEO's $1.5M cap |
-| Karen (CEO) | D3 | 10, decided in D3 (from Elena's readout) | $1.5M cap |
+| Ana (director) | D1 | 20, only a proposal | not in her meetings |
+| Luis (senior director) | D1, D2, D4 | 20, approved in D4 (his D1 proposal), may grow | $2M funding, replacing the $1.5M projection |
+| Elena (VP) | D2, D3, D4 | 20, may grow if the budget allows | $1.5M projected, $2M funding |
+| Karen (CEO) | D3 | 20, approved in D3 (from Elena's readout) | $2M funding, $300K reserve |
+| Priya (engineer) | none | not in her meetings | not in her meetings |
 
 In the Auto-Ontology UI, sign in as Karen and as Ana (passwords in `ao/.users.env`) and ask the same question.
 
@@ -315,22 +337,30 @@ task snapshot NAME=after
 task diff                # per person: what changed
 ```
 
-D5's audience is directors and senior directors. Ana and Luis see 20 dealers, July 15 and $1.45M. Luis also sees them replace the D4 decisions. Elena and Karen see no change: nobody at their level was in D5. Their picture updates only when someone takes D5's news into one of their meetings.
+D5's audience is directors and senior directors. Ana and Luis see 50 dealers, voice input withdrawn, warranty and parts lookup deferred, and $1.8M. Luis also sees them replace the D4 decisions. Elena and Karen see no change: nobody at their level was in D5.
+
+### Demo 3: the engineering standups (D6 to D15)
+
+```bash
+task demo:standups       # load the ten standups, refresh Auto-Ontology, answer as Priya and as Luis
+```
+
+Priya gets a day-by-day table: dealers active 12 → 47 (June 4 corrected from 62 to 31), guardrail interventions peaking at 21 on June 3, and the open decisions. Luis gets none of it. In the Auto-Ontology UI, sign in as Priya and ask for a chart of dealers active per day.
 
 ## Run it yourself, one document at a time
 
-After a fresh setup (or `task reset`), the database holds only the nine people, and Auto-Ontology's catalog is empty.
+After a fresh setup (or `task reset`), the database holds only the twelve people, and Auto-Ontology's catalog is empty.
 
 ```bash
 git submodule update --init          # once, if you cloned without --recurse-submodules
 uv sync                              # once
 ./poc/db_setup.sh                    # start the facts database (add --recreate to wipe it)
 ./ao/up.sh                           # start Auto-Ontology (first build ~9 min); task creds every ~8 h
-./ao/add_users.sh                    # once: sign-in accounts for Karen, Elena, Luis, Ana
+./ao/add_users.sh                    # once: sign-in accounts for Karen, Elena, Luis, Ana, Priya
 uv run python poc/check_corpus.py    # check the transcripts' format and what each audience may know
 ```
 
-Then, for each document in order (D1, D2, … D5):
+Then, for each document in order (D1, D2, … D15):
 
 ```bash
 # 1. Extract (two Sonnet 5.5 calls; reads earlier facts from Postgres as the attendees)
@@ -345,7 +375,7 @@ task status
 uv run python poc/review_app.py      # http://127.0.0.1:8765
 
 # 4. Ask as a person
-uv run python poc/demo_questions.py --as P8    # Ana; also P7 Luis, P4 Elena, P1 Karen
+uv run python poc/demo_questions.py --as P8    # Ana; also P7 Luis, P4 Elena, P1 Karen, P11 Priya
 
 # 5. Refresh Auto-Ontology, then ask in its UI as different people
 task ao:refresh

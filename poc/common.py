@@ -8,8 +8,8 @@ from pathlib import Path
 import psycopg
 
 ROOT = Path(__file__).resolve().parent.parent
-RANK = {"director": 0, "senior_director": 1, "vp": 2, "ceo": 3}
-LEVEL_WORDS = {"director": "directors", "senior_director": "senior directors", "vp": "VPs", "ceo": "the CEO"}
+RANK = {"engineer": 0, "director": 1, "senior_director": 2, "vp": 3, "ceo": 4}
+LEVEL_WORDS = {"engineer": "engineers", "director": "directors", "senior_director": "senior directors", "vp": "VPs", "ceo": "the CEO"}
 TURN = re.compile(r"^\[(\d\d:\d\d:\d\d)\] ([^:\]]+): ", re.M)
 
 

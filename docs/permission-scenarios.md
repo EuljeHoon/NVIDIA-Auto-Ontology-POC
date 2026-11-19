@@ -2,7 +2,7 @@
 
 Three questions that need joins across several tables. Ask each in the Auto-Ontology UI (http://localhost:3000) as different people and compare with the tables below. Each question's SQL runs as the signed-in person's own Postgres login, so row-level security decides which rows come back. The SQL Auto-Ontology writes can differ from the reference SQL, but the rows should match.
 
-**Starting state:** D1–D4 loaded (`task demo:upto4`). The D1–D4 tables were checked by running the reference SQL as each login (Nov 13 load). The "After D5" notes are predictions.
+**Starting state:** D1–D4 loaded (`task demo:upto4`), then D6–D15 for Q5. The tables are the expected rows for the scenario in `docs/scenario.md`; they have not yet been checked against a load of the rewritten transcripts.
 
 **Rule:** you see a meeting if you attended it or someone at your level did. Changes need both the changing meeting and the changed fact to be visible.
 
@@ -12,8 +12,9 @@ Three questions that need joins across several tables. Ask each in the Auto-Onto
 | Luis Moreno (Senior Director, Global Data Science) | `u_p7` | D1, D2, D4 |
 | Elena Park (VP, AI Transformation Office) | `u_p4` | D2, D3, D4 |
 | Karen Holt (Chief Executive Officer) | `u_p1` | D3 |
+| Priya Raman (Senior Software Engineer) | `u_p11` | none (D6–D15 once loaded) |
 
-Sign-in accounts: `task ao:users` creates Karen, Elena, Luis and Ana (passwords in `ao/.users.env`).
+Sign-in accounts: `task ao:users` creates Karen, Elena, Luis, Ana and Priya (passwords in `ao/.users.env`).
 
 ---
 
@@ -41,11 +42,11 @@ ORDER BY m.held_on;
 |---|---|:-:|:-:|:-:|:-:|
 | GDS idea session (Feb 10) | Luis Moreno | ✓ | ✓ | | |
 | Pitch to the VP (Feb 24) | Elena Park | | ✓ | ✓ | |
-| CEO review (Mar 10) | Karen Holt | | | ✓ | ✓ |
+| CEO review: funding (Mar 10) | Karen Holt | | | ✓ | ✓ |
 | Approval and plan (Mar 17) | Elena Park | | ✓ | ✓ | |
 | **Rows** | | **1** | **3** | **3** | **1** |
 
-What to look for: Karen gets one row. Being CEO doesn't open the director or VP meetings. Elena doesn't see the idea session either.
+What to look for: Karen gets one row. Being CEO doesn't open the director or VP meetings. Elena doesn't see the idea session either. Priya gets no rows (and only standups after D6–D15).
 
 ---
 
@@ -70,7 +71,7 @@ ORDER BY mc.held_on, a.action_id;
 
 | Task (owner) | Assigned in → closed in | Ana | Luis | Elena | Karen |
 |---|---|:-:|:-:|:-:|:-:|
-| Cost estimate (Ana), call volume (Tomás), pitch to Elena (Luis) | D1 → D2 | | ✓ | | |
+| Cost estimate (Ana), pitch to Elena (Luis) | D1 → D2 | | ✓ | | |
 | Take it to the CEO (Elena), business case (Luis) | D2 → D3 | | | ✓ | |
 | Tell Luis it's approved (Elena) | D3 → D4 | | | ✓ | |
 
@@ -103,7 +104,7 @@ ORDER BY m.held_on;
 
 | Proposal (proposed by) | Approved in | Ana | Luis | Elena | Karen |
 |---|---|:-:|:-:|:-:|:-:|
-| Build Service.AI (Ana), 10-dealer pilot (Luis), build on Bedrock (Ana) | D4 approval and plan | | ✓ | | |
+| Build Service.AI (Ana), build on AWS Bedrock (Ana), voice input (Tomás), 20-dealer pilot (Luis) | D4 approval and plan | | ✓ | | |
 
 What to look for: **only Luis sees these links.** He's the only one who can see both D1 (the proposals) and D4 (the approval). Ana proposed two of the ideas but can't see D4. Elena made the approval but can't see D1, so for her the D4 decisions are simply decisions.
 
@@ -129,10 +130,10 @@ ORDER BY m.held_on;
 | Risk (raised by, meeting) | Ana | Luis | Elena | Karen |
 |---|:-:|:-:|:-:|:-:|
 | Wrong torque or pressure value (Ana, D1); techs distrust it after the parts chatbot (Tomás, D1) | ✓ | ✓ | | |
-| Support calls rise during the pilot first (David, D2) | | ✓ | ✓ | |
+| Warranty system integration is slow (David, D2) | | ✓ | ✓ | |
 | Same risk, as Elena reported it to the CEO (David, D3) | | | ✓ | ✓ |
-| Usage cost grows faster than planned (Marcus, D3) | | | ✓ | ✓ |
-| Hiring delays push June 1 (Luis, D4) | | ✓ | ✓ | |
+| Usage cost grows faster than plan (Marcus, D3) | | | ✓ | ✓ |
+| Hiring delays put June 1 at risk (Luis, D4) | | ✓ | ✓ | |
 
 What to look for: **Karen knows David's risk only because Elena carried it into D3.** Elena sees both versions, linked by `reaffirms`. Karen sees only the D3 one.
 
@@ -141,9 +142,37 @@ What to look for: **Karen knows David's risk only because Elena carried it into 
 ## After D5
 
 Run `task demo:d5`, then ask again:
-- Q1: Ana and Luis gain the check-in meeting. Elena and Karen don't.
+- Q1: Ana and Luis gain the delivery check-in. Elena and Karen don't.
 - Q2: Ana and Luis see Luis's hiring and plan tasks closed in D5. Only Luis sees them assigned (D4) and closed (D5).
-- Q3 (replaced instead of approved): change `'approves'` to `'replaces'`. Luis sees the 20-dealer decision replace both the D4 decision and the D1 proposal. Ana sees only the D1 proposal replaced.
+- Q3 (replaced instead of approved): change `'approves'` to `'replaces'`. Luis sees the 50-dealer decision replace both the D4 decision and the D1 proposal of 20. Ana sees only the D1 proposal replaced.
+
+---
+
+## Q5. Daily usage from the standups (after `task demo:standups`)
+
+> Show dealers active, conversations and guardrail interventions per day for Service.AI.
+
+<details><summary>Reference SQL</summary>
+
+```sql
+SELECT for_date,
+       max(value) FILTER (WHERE measure = 'daily_active_dealers')    AS dealers,
+       max(value) FILTER (WHERE measure = 'daily_conversations')     AS conversations,
+       max(value) FILTER (WHERE measure = 'guardrail_interventions') AS guardrails,
+       bool_or(corrected) AS corrected
+FROM kb.daily_metrics
+WHERE is_total
+GROUP BY for_date
+ORDER BY for_date;
+```
+</details>
+
+| Person | Rows |
+|---|---|
+| Priya (and any engineer) | 10 days, June 1–12 (weekdays). Dealers 12 → 47; June 4 is 31, `corrected` (first reported as 62). Guardrails peak at 21 on June 3. |
+| Ana, Luis, Elena, Karen | **none**: no one at their level attended a standup |
+
+The reverse holds too: as Priya, Q1–Q4 return only standup rows or nothing, never a leadership meeting, decision or budget.
 
 ## Checking a result outside the UI
 

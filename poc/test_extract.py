@@ -3,7 +3,8 @@ from extract import match_gate, read_gate
 
 BODY = ("[00:00:05] Luis Moreno: Ana will send the rough cost estimate by the twentieth.\n"
         "[00:00:40] Ana Costa: The guardrails review is done, we can close that out.\n"
-        "[00:01:10] Luis Moreno: We go from ten dealers to twenty dealers, that's decided.\n")
+        "[00:01:10] Luis Moreno: We go from ten dealers to twenty dealers, that's decided.\n"
+        "[00:01:30] Ana Costa: Yesterday, June first: 12 dealers active, and 6 were the violence filter.\n")
 PEOPLE = {"Luis Moreno": {"id": "P7"}, "Ana Costa": {"id": "P8"}}
 QUOTE = "Ana will send the rough cost estimate by the twentieth."
 DONE = "The guardrails review is done, we can close that out."
@@ -24,10 +25,17 @@ def ref(**kw):
 
 
 MEASURES = {"pilot_dealers": "count", "launch_date": "date"}
+DAILY = {"daily_active_dealers": "count", "guardrail_interventions": "count"}
+DAY = "Yesterday, June first: 12 dealers active, and 6 were the violence filter."
 
 
 def gate(**data):
-    return read_gate(BODY, PEOPLE, MEASURES)(data)
+    return read_gate(BODY, PEOPLE, MEASURES, DAILY)(data)
+
+
+def metric(**kw):
+    return {"measure": "daily_active_dealers", "for_date": "2026-06-01", "value": 12, "reported_by": "Ana Costa",
+            "quote": DAY, **kw}
 
 
 # Pass 1: facts.
@@ -50,6 +58,17 @@ for bad in [decision(measure="dealer_count", amount=20), decision(measure="pilot
             decision(measure="launch_date", amount=15), decision(amount=20)]:
     out, errors = gate(decisions=[bad])
     assert not out["decisions"] and len(errors) == 1, (bad, errors)
+
+# Daily numbers: a daily measure, a real day, a number, a known reporter, a verbatim quote.
+out, errors = gate(metrics=[metric(), metric(measure="guardrail_interventions", value=6, breakdown="violence filter")])
+assert not errors and len(out["metrics"]) == 2 and out["metrics"][0]["quote_start"] == BODY.index(DAY), errors
+for bad in [metric(measure="pilot_dealers"),             # a plan measure, not a daily one
+            metric(for_date="2026-06-31"), metric(value="twelve"), metric(value=True),
+            metric(reported_by="Marcus Webb"), metric(quote="12 dealers were active yesterday.")]:
+    out, errors = gate(metrics=[bad])
+    assert out["metrics"] == [] and len(errors) == 1, (bad, errors)
+out, errors = gate(decisions=[decision(measure="daily_active_dealers", amount=12)])
+assert errors and not out["decisions"], "a decision cannot set a daily measure"
 
 # Pass 1: references.
 out, errors = gate(references=[ref()])
