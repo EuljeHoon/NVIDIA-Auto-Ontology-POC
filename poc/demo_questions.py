@@ -1,6 +1,7 @@
 """The before/after demo questions, answered from Postgres as a given person. No model calls.
 
-Run: uv run python poc/demo_questions.py --as P8        (P8 Ana, director; P7 Luis; P4 Elena; P1 Karen)
+Run: uv run python poc/demo_questions.py --as P8        (P8 Ana, director; P7 Luis; P4 Elena; P1 Karen;
+                                                          P11 Priya, engineer: the standup questions)
 
 Each answer runs as that person's own login, so row-level security decides what they see: meetings they
 attended, or that someone at their level attended. Current facts come first (marked NOW), then earlier
@@ -14,10 +15,21 @@ from common import connect, nice_date
 QUESTIONS = [
     ("How many dealers are in the Service.AI pilot?", "decision", "c.measure = 'pilot_dealers'"),
     ("When does the pilot launch?", "decision", "c.measure = 'launch_date'"),
-    ("What is the year-one cost?", "decision", "c.measure IN ('year_one_cost', 'year_one_budget_cap')"),
+    ("What is the year-one cost and funding?", "decision", "c.measure IN ('year_one_cost', 'year_one_budget')"),
     ("Is voice input in the pilot?", "decision", "d.summary ~* 'voice'"),
+    ("Are warranty information and parts lookup in the pilot?", "decision", "d.summary ~* 'warranty|parts lookup'"),
     ("What are Luis's open action items?", "action_item", "c.owner_id = 'P7' AND c.is_current"),
 ]
+# Engineers (the standups): daily numbers, then open decisions and tasks.
+ENGINEER_QUESTIONS = [
+    ("Which decisions are still open (proposed or deferred)?", "decision", "c.status IN ('proposed', 'deferred')"),
+    ("What did we decide about the guardrails?", "decision",
+     "c.initial_status = 'decided' AND d.summary ~* 'guardrail|filter|topic|grounding|prompt attack|interlock'"),
+    ("What are the open action items?", "action_item", "c.is_current"),
+]
+DAILY = """SELECT for_date, measure, value, corrected FROM kb.daily_metrics
+           WHERE is_total AND measure IN ('daily_active_dealers', 'daily_conversations', 'guardrail_interventions',
+                                          'support_escalations') ORDER BY for_date"""
 STATUS = {"decided": "NOW: DECIDED", "proposed": "NOW: PROPOSED (idea, not decided)", "deferred": "NOW: ON HOLD",
           "approved": "EARLIER: an idea later approved as a decision", "superseded": "EARLIER: replaced by a later decision",
           "withdrawn": "WITHDRAWN", "open": "NOW: OPEN", "done": "DONE", "dropped": "DROPPED",
@@ -52,7 +64,25 @@ def main():
         name, level = cur.fetchone()
         cur.execute("SELECT string_agg(doc_id, ', ' ORDER BY held_on) FROM kb.documents")
         print(f"Answering as {name} ({level}); meetings visible: {cur.fetchone()[0] or 'none'}\n")
-        for q, kind, where in QUESTIONS:
+        questions = QUESTIONS
+        if level == "engineer":
+            questions = ENGINEER_QUESTIONS
+            print("Q: How many dealers used Service.AI per day, and how often did the guardrails step in?")
+            cur.execute(DAILY)
+            days = {}
+            for day, measure, value, corrected in cur.fetchall():
+                days.setdefault(day, {})[measure] = f"{value:g}" + ("*" if corrected else "")
+            if not days:
+                print("   Not answerable from the meetings you can see.")
+            else:
+                print(f"   {'day':<12}{'dealers':>8}{'convos':>8}{'guardrail':>10}{'escalated':>10}")
+                for day, v in days.items():
+                    print(f"   {str(day):<12}" + "".join(f"{v.get(m, '-'):>{w}}" for m, w in [
+                        ("daily_active_dealers", 8), ("daily_conversations", 8), ("guardrail_interventions", 10),
+                        ("support_escalations", 10)]))
+                print("   * corrected in a later standup")
+            print()
+        for q, kind, where in questions:
             print(f"Q: {q}")
             if kind == "decision":
                 cur.execute(f"""SELECT d.decision_id, c.status,

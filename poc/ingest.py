@@ -5,7 +5,7 @@ Run:  uv run python poc/ingest.py --run demo --docs D1
 Per meeting, in one transaction, as login ingest_writer (insert-only):
 1. Project: matched by Teams channel, then by name similarity; created if nothing matches.
 2. Meeting, attendance (from the invite, with each person's level), the whole transcript, search chunks.
-3. New facts, each with an embedding of its wording (Cohere embed v4) for later lookups.
+3. New facts, each with an embedding of its wording (Cohere embed v4) for later lookups, and daily numbers.
 4. Changes to earlier facts, one card each. Approve by default: a card with no flags is applied at once
    (provenance auto_rule, state auto_approved) and listed in the review page's audit tab, where a
    reviewer can undo it. A flagged card (vague, unsure_match, conflict, changed_later) waits as pending;
@@ -89,18 +89,18 @@ def fact_view(cur, kind, fid):
 
 def headline(verb, old, new, value, names):
     o, n = f"“{old['text']}”", f"“{new['text']}”" if new else ""
-    return {
-        "approves": f"An idea from {old['when']} becomes a decision. The idea: {o} The decision: {n}",
-        "replaces": f"An earlier item is replaced. Before ({old['when']}): {o} Now: {n}",
-        "reaffirms": f"An earlier decision is restated unchanged: {o}",
-        "rejects": f"An earlier item is turned down or dropped: {o}",
-        "defers": f"An earlier decision is put on hold: {o}",
-        "continues": f"New work continues something from {old['when']}. Earlier: {o} New: {n}",
-        "resolves": f"A risk is closed: {o}",
-        "completes": f"{old['owner']}'s task is reported done: {o}",
-        "reschedules": f"{old['owner']}'s task moves to {nice_date(value) if value else '?'}: {o}",
-        "reassigns": f"{old['owner']}'s task goes to {names.get(value, value)}: {o}",
-    }[verb]
+    return {  # lambdas: build only the chosen verb's text (a reassign's value is a person id, not a date)
+        "approves": lambda: f"An idea from {old['when']} becomes a decision. The idea: {o} The decision: {n}",
+        "replaces": lambda: f"An earlier item is replaced. Before ({old['when']}): {o} Now: {n}",
+        "reaffirms": lambda: f"An earlier decision is restated unchanged: {o}",
+        "rejects": lambda: f"An earlier item is turned down or dropped: {o}",
+        "defers": lambda: f"An earlier decision is put on hold: {o}",
+        "continues": lambda: f"New work continues something from {old['when']}. Earlier: {o} New: {n}",
+        "resolves": lambda: f"A risk is closed: {o}",
+        "completes": lambda: f"{old['owner']}'s task is reported done: {o}",
+        "reschedules": lambda: f"{old['owner']}'s task moves to {nice_date(value) if value else '?'}: {o}",
+        "reassigns": lambda: f"{old['owner']}'s task goes to {names.get(value, value)}: {o}",
+    }[verb]()
 
 
 def operations(c, doc):
@@ -176,6 +176,14 @@ def ingest_doc(conn, run_id, out, people):
                         (f["id"], m["meeting_id"], pid, people[f["raised_by"]][0] if f.get("raised_by") else None,
                          f["description"], f["severity"], f.get("mitigation"), *tail))
         counts[f["kind"]] += 1
+    for r in out.get("metrics", []):
+        pid = project_id if r["project"] == m["project"] else project_for(cur, None, r["project"])
+        cur.execute("""INSERT INTO kb.metric_readings (reading_id, meeting_id, project_id, measure, for_date, value, breakdown,
+                         reported_by, doc_id, quote_start, quote_end, quote, run_id, provenance)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'llm_extracted')""",
+                    (r["id"], m["meeting_id"], pid, r["measure"], r["for_date"], r["value"], r.get("breakdown") or None,
+                     people[r["reported_by"]][0] if r.get("reported_by") else None,
+                     r["doc"], r["quote_start"], r["quote_end"], r["quote"], run_id))
 
     # 4. one card per change to an earlier fact; applied at once unless flagged
     cur.execute("INSERT INTO review.runs (doc_id, model_id) VALUES (%s, %s) RETURNING run_id", (doc, pv["model_id"]))
@@ -213,7 +221,7 @@ def ingest_doc(conn, run_id, out, people):
     close_run_if_done(cur, review_run=review_run)
     conn.commit()
     print(f"{doc}: {len(chunks)} chunks; {counts['decision']} decisions, {counts['action_item']} action items, "
-          f"{counts['risk']} risks added; {n_auto} changes applied automatically, {n_pending} waiting for review")
+          f"{counts['risk']} risks, {len(out.get('metrics', []))} daily numbers added; {n_auto} changes applied automatically, {n_pending} waiting for review")
 
 
 def apply_card(cur, card_id, provenance):

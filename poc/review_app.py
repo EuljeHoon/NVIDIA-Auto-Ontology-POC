@@ -20,7 +20,7 @@ from ingest import apply_card, close_run_if_done
 
 HOST, PORT = "127.0.0.1", 8765
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}  # a DNS-rebinding page arrives with its own Host
-REVIEWERS = {"u_p1": "Karen Holt", "u_p4": "Elena Park", "u_p7": "Luis Moreno"}
+REVIEWERS = {"u_p1": "Karen Holt", "u_p4": "Elena Park", "u_p7": "Luis Moreno", "u_p11": "Priya Raman"}
 BUTTONS = {"approved": ("Approve this change", "go"), "kept_separate": ("Keep both as separate decisions", "mid"),
            "rejected": ("Reject — this isn't right", "stop")}
 STATE_WORDS = {"approved": "Approved", "kept_separate": "Kept as separate decisions", "rejected": "Rejected",

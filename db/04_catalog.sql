@@ -8,19 +8,20 @@
 SET client_min_messages = warning;
 
 -- Reference ----------------------------------------------------------------------------------------
-COMMENT ON TABLE kb.levels IS 'Leadership levels: director, senior_director, vp, ceo. Each person has one. A person sees a meeting if they attended it or someone at their level attended it; seniority alone gives no access.';
-COMMENT ON COLUMN kb.levels.level IS 'Level name: director, senior_director, vp or ceo.';
-COMMENT ON COLUMN kb.levels.rank IS 'Order of the level, 0 (director) to 3 (ceo). For sorting only.';
+COMMENT ON TABLE kb.levels IS 'Levels: engineer, director, senior_director, vp, ceo. Each person has one. A person sees a meeting if they attended it or someone at their level attended it; rank gives no access.';
+COMMENT ON COLUMN kb.levels.level IS 'Level name: engineer, director, senior_director, vp or ceo.';
+COMMENT ON COLUMN kb.levels.rank IS 'Order of the level, 0 (engineer) to 4 (ceo). For sorting only.';
 
-COMMENT ON TABLE kb.people IS 'The leadership group: one row per person, with job title and level. Use name for display; facts store person_id.';
+COMMENT ON TABLE kb.people IS 'People: the leadership group and the Service.AI engineering team, one row per person, with job title and level. Use name for display; facts store person_id.';
 COMMENT ON COLUMN kb.people.person_id IS 'Person id, e.g. P7.';
 COMMENT ON COLUMN kb.people.name IS 'Full name, e.g. Luis Moreno. Use this to show who.';
 COMMENT ON COLUMN kb.people.title IS 'Job title, e.g. Senior Director, Global Data Science.';
 COMMENT ON COLUMN kb.people.level IS 'Level of the person. Joins kb.levels.level.';
 COMMENT ON COLUMN kb.people.aliases IS 'Other names the person goes by (first name, role), lower case.';
 
-COMMENT ON TABLE kb.measures IS 'Quantities leaders ask about, such as pilot size, launch date, year-one cost and budget cap. A decision that sets one stores its value in decisions_current.amount or on_date. Use this for how many, when and how much questions.';
-COMMENT ON COLUMN kb.measures.measure IS 'Measure name, e.g. pilot_dealers, launch_date, year_one_cost, year_one_budget_cap.';
+COMMENT ON TABLE kb.measures IS 'Quantities people ask about. kind plan: set by a decision (pilot size, launch date, year-one cost, year-one budget), value in decisions_current.amount or on_date. kind daily: reported per day in standups (active dealers, conversations, guardrail interventions, support escalations), values in daily_metrics. Use this for how many, when and how much questions.';
+COMMENT ON COLUMN kb.measures.kind IS 'plan (set by a decision) or daily (reported per day, see daily_metrics).';
+COMMENT ON COLUMN kb.measures.measure IS 'Measure name, e.g. pilot_dealers, launch_date, year_one_cost, year_one_budget, daily_active_dealers, guardrail_interventions.';
 COMMENT ON COLUMN kb.measures.unit IS 'count, usd, date, percent, hours or days.';
 COMMENT ON COLUMN kb.measures.description IS 'What the measure means.';
 
@@ -30,7 +31,7 @@ COMMENT ON COLUMN kb.projects.name IS 'Project name, e.g. Service.AI.';
 COMMENT ON COLUMN kb.projects.aliases IS 'Other names for the project.';
 COMMENT ON COLUMN kb.projects.teams_channel IS 'Teams channel whose meetings belong to this project, if any.';
 
-COMMENT ON TABLE kb.meetings IS 'Leadership meetings, one per transcript. Every decision, action item, risk and change was said in one meeting. Use title and held_on for display and held_on to order events in time.';
+COMMENT ON TABLE kb.meetings IS 'Meetings (leadership meetings and engineering standups), one per transcript. Every decision, action item, risk and change was said in one meeting. Use title and held_on for display and held_on to order events in time.';
 COMMENT ON COLUMN kb.meetings.meeting_id IS 'Meeting id, e.g. M4.';
 COMMENT ON COLUMN kb.meetings.title IS 'Meeting title, e.g. Service.AI approval and plan.';
 COMMENT ON COLUMN kb.meetings.held_on IS 'Date the meeting was held.';
@@ -132,3 +133,26 @@ COMMENT ON VIEW kb.decision_threads IS 'Versions of one decision over time. Deci
 COMMENT ON COLUMN kb.decision_threads.decision_id IS 'A decision in the thread. Joins kb.decisions_current.decision_id.';
 COMMENT ON COLUMN kb.decision_threads.thread_id IS 'The earliest decision in the thread (a decision_id).';
 COMMENT ON COLUMN kb.decision_threads.steps_from_start IS 'How many approves/replaces steps this decision is from the start of the thread.';
+
+-- Daily numbers -----------------------------------------------------------------------------------
+COMMENT ON TABLE kb.metric_readings IS 'Every daily number reported in a standup, including ones later corrected. For charts and trends use daily_metrics instead, which keeps the latest report per day.';
+COMMENT ON COLUMN kb.metric_readings.reading_id IS 'Reading id, e.g. D8-M1.';
+COMMENT ON COLUMN kb.metric_readings.meeting_id IS 'Meeting where it was reported. Joins kb.meetings.meeting_id.';
+COMMENT ON COLUMN kb.metric_readings.project_id IS 'Project. Joins kb.projects.project_id.';
+COMMENT ON COLUMN kb.metric_readings.measure IS 'Which number. Joins kb.measures.measure.';
+COMMENT ON COLUMN kb.metric_readings.for_date IS 'The day the number is about (usually the day before the standup).';
+COMMENT ON COLUMN kb.metric_readings.value IS 'The number reported.';
+COMMENT ON COLUMN kb.metric_readings.breakdown IS 'Empty for the day''s total; otherwise one part of the total, such as a guardrail reason.';
+COMMENT ON COLUMN kb.metric_readings.reported_by IS 'Person who reported it. Joins kb.people.person_id.';
+
+COMMENT ON VIEW kb.daily_metrics IS 'Daily Service.AI usage numbers from the engineering standups, one row per measure, day and breakdown, latest report only (corrections applied). Use for trends and charts over for_date: dealers active per day, conversations, guardrail interventions, support escalations. For a daily total filter is_total = true; never sum the breakdown rows together with the total.';
+COMMENT ON COLUMN kb.daily_metrics.reading_id IS 'The reading this row comes from. Joins kb.metric_readings.reading_id.';
+COMMENT ON COLUMN kb.daily_metrics.project_id IS 'Project. Joins kb.projects.project_id.';
+COMMENT ON COLUMN kb.daily_metrics.measure IS 'Which number: daily_active_dealers, daily_conversations, guardrail_interventions or support_escalations. Joins kb.measures.measure.';
+COMMENT ON COLUMN kb.daily_metrics.for_date IS 'The day the number is about. Use as the x axis of a trend.';
+COMMENT ON COLUMN kb.daily_metrics.value IS 'The number for that day (after any correction).';
+COMMENT ON COLUMN kb.daily_metrics.breakdown IS 'Empty for the total; otherwise one part of the total, such as the guardrail reason (violence filter, denied topic, sensitive information, prompt attack, grounding check).';
+COMMENT ON COLUMN kb.daily_metrics.is_total IS 'True for the day''s total, false for a breakdown row.';
+COMMENT ON COLUMN kb.daily_metrics.reported_by IS 'Person who reported it. Joins kb.people.person_id.';
+COMMENT ON COLUMN kb.daily_metrics.meeting_id IS 'Standup where this value was reported. Joins kb.meetings.meeting_id.';
+COMMENT ON COLUMN kb.daily_metrics.corrected IS 'True when an earlier standup reported a different value for the same day.';
