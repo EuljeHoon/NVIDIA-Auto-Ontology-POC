@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live demo plan — Auto-Ontology PoC</title>
+<style>
+  :root { --ink:#1b1f24; --mute:#5b6570; --line:#d8dde3; --acc:#76b900; --acc2:#1f6feb; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#fff; font-family:"Segoe UI",system-ui,sans-serif; color:var(--ink); }
+  main { max-width:1160px; margin:0 auto; padding:44px 60px 40px; }
+  h2 { font-size:32px; margin:0 0 6px; } h3 { font-size:20px; margin:22px 0 6px; }
+  .bar { height:5px; width:90px; background:var(--acc); margin:0 0 18px; }
+  .sub { color:var(--mute); font-size:18px; margin:0 0 12px; }
+  p, li { font-size:16px; line-height:1.45; } ul { margin:4px 0; padding-left:22px; }
+  .tiny { font-size:13px; color:var(--mute); }
+  code { font-family:Consolas,monospace; font-size:.9em; background:#f1f3f5; padding:1px 5px; border-radius:4px; }
+  .step { display:grid; grid-template-columns:70px 1fr 220px; gap:10px; border-bottom:1px solid var(--line); padding:7px 0; font-size:16px; align-items:start; }
+  .step b { color:var(--acc2); }
+  .wait { color:#b26a00; font-weight:600; }
+  .notes { background:#fffbe6; border-top:2px solid #e6c200; padding:10px 16px; font-size:15px; margin-top:16px; }
+</style>
+</head>
+<body>
+<main>
+  <h2>Live demo plan (about 10 min)</h2><div class="bar"></div>
+  <p class="sub">Three chat waits of 20–30 s each (the two leaders are asked at the same time). Everything else is instant.</p>
+
+  <h3>Before the meeting</h3>
+  <ul>
+    <li><code>task creds</code>, <code>task up</code>, then <code>task demo:prep</code>. It wipes the facts database, loads D1–D4 and the standups D6–D15 (not D5) into a fresh run <code>live</code>, rebuilds Auto-Ontology and saves everyone's answers. Allow time: it extracts 14 documents with Sonnet.</li>
+    <li>Check the output of <code>task status</code>: 14 documents, no D5.</li>
+    <li>Open <code>localhost:3000</code> in <b>three separate browser profiles</b> (sign-ins share cookies within one profile): Priya, Ana, Karen. Passwords in <code>ao/.users.env</code>.</li>
+    <li>In a terminal, start <code>task review</code> and sign in at <code>127.0.0.1:8765</code> as Luis.</li>
+    <li>Rehearse once the same day. A rehearsal's D5 is thrown away by the next <code>task demo:prep</code>.</li>
+  </ul>
+
+  <h3>On stage</h3>
+  <div class="step"><b>0:00</b><span><b>Start with the result.</b> As Priya: "Chart dealers active per day." <span class="wait">Wait 1.</span> While it runs: these are the ten engineering standups, numbers extracted day by day. The chart shows 12 → 47, with June 4 at 31 (corrected from 62 the next day).</span><span class="tiny">AO UI, Priya · 90 s</span></div>
+  <div class="step"><b>1:30</b><span><b>How did it know?</b> Same window: open the ontology. Show the terms (for example "Current Decision", "Decision Change"), their columns and joins, and the verification step for generated terms. Point out it was built from table descriptions, never from transcripts.</span><span class="tiny">AO UI · 2 min</span></div>
+  <div class="step"><b>3:30</b><span><b>Same question, two leaders.</b> Type "How many dealers are in the Service.AI pilot?" in Ana's and Karen's windows and submit both. <span class="wait">Wait 2 (one wait for both).</span> Ana (director): 20, only a proposal (D1). Karen (CEO): 20, approved in D3. Neither sees the standups.</span><span class="tiny">AO UI, Ana + Karen · 90 s</span></div>
+  <div class="step"><b>5:00</b><span><b>A new meeting arrives.</b> Terminal: <code>task demo:d5-live</code>. While Sonnet runs (≈30–60 s), explain the two passes: the transcript alone, then matching to earlier facts as the levels in the room. It prints D5's new facts and each change with its flag.</span><span class="tiny">terminal · 90 s</span></div>
+  <div class="step"><b>6:30</b><span><b>Review the unclear ones.</b> Review page as Luis. <b>Waiting for you:</b> open one flagged card (vague or unsure match), read the quote, approve or reject. <b>Applied automatically:</b> show a clear change and its Undo. Do this before re-asking, in case the dealer change was flagged.</span><span class="tiny">:8765 · 90 s</span></div>
+  <div class="step"><b>8:00</b><span><b>Ask again.</b> In Ana's window, the same question. <span class="wait">Wait 3.</span> Meanwhile, terminal: <code>task compare PEOPLE="P8 P1"</code> answers instantly without the chat. Ana now gets 50 (D5, replacing 20). Karen still gets 20: nobody at her level was in D5.</span><span class="tiny">AO UI + terminal · 90 s</span></div>
+  <div class="step"><b>9:30</b><span><b>Limits.</b> Say it rather than ask it: "how did the team feel about the date" isn't in the facts. That leads into the weaknesses slide.</span><span class="tiny">30 s</span></div>
+
+  <p class="tiny" style="margin-top:10px"><b>After the meeting:</b> <code>task demo:wrap</code> saves the answers, shows the per-person diff, and refreshes Auto-Ontology's catalog. <b>Fallback</b> if Bedrock or credentials fail: <code>task compare</code> and <code>task diff</code> need no model calls.</p>
+  <div class="notes"><b>Notes:</b> D5's cards depend on the run, so read the <code>demo:d5-live</code> output before opening the review page. If no card is flagged, show only the Applied automatically tab. The chat runs SQL live as the signed-in person, so it sees D5 right after ingest; the catalog refresh can wait for <code>demo:wrap</code>. If an answer looks off, <code>task ao:logins</code> shows which Postgres login it ran as.</div>
+</main>
+</body>
+</html>
