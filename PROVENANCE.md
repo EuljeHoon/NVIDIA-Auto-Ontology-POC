@@ -2,8 +2,8 @@
 
 | Kind | Meaning | Where it lives |
 |---|---|---|
-| `synthetic` | Fictional source data, written on purpose to test the pipeline | `corpus/*.md`, `corpus/anchors/`, `docs/scenario.md` |
-| `llm_extracted` | A new fact produced by `poc/extract.py` (Claude Sonnet 5.5 on Bedrock) after the quote gate | `extraction/runs/<run>/`; `kb.decisions`, `kb.action_items`, `kb.risks` |
+| `synthetic` | Fictional source data, written on purpose to test the pipeline | `corpus/*.md`, `docs/scenario.md` |
+| `llm_extracted` | A new fact produced by `poc/extract.py` (Claude Sonnet 5.5 on Bedrock) after the quote gate | `extraction/runs/<run>/`; `kb.decisions`, `kb.action_items`, `kb.risks`, `kb.metric_readings` |
 | `auto_rule` | A change to an earlier fact applied without review (nothing flagged it) | `kb.fact_events` / `kb.fact_links`; its card is in the review page's "Applied automatically" tab |
 | `reviewer` | A flagged change a person approved | `kb.fact_events` / `kb.fact_links` |
 | `fixture` | Hand-entered test rows, only in throwaway test databases | `poc/test_db.py`, `poc/test_pipeline.py` |

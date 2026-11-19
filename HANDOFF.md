@@ -19,7 +19,7 @@ An agent answers leadership questions over meeting transcripts. It cites the exa
 
 ## Scenario
 
-`docs/scenario.md`: 7 fictional people at 4 levels, and 5 short transcripts (D1–D5) following Service.AI from idea (director) to VP, to CEO, back down to approval, and to implementation three months later. The implementation meeting changes the plan: 20 dealers, July 15 launch, $1.45M, voice input dropped.
+`docs/scenario.md`: 12 fictional people at 5 levels (seven leaders, five engineers) and 15 transcripts of about 5 minutes. D1–D5 follow Service.AI from idea (directors) to pitch (VP), CEO approval with $2M and June 1, back down, and delivery (50 dealers, voice input dropped, warranty and parts lookup deferred, $1.8M). D6–D15 are the engineering team's daily standups after launch, with daily numbers (`kb.metric_readings`, `kb.daily_metrics`) and guardrail stories. Leaders and engineers never share a meeting, so neither sees the other's.
 
 ## State
 
