@@ -11,6 +11,7 @@ Reporting model: a meeting is visible to its attendees and to everyone at an att
   M4 (Elena vp, Luis sd)                -> senior directors and VPs
   M6, M10 (Priya, Ben: engineers)       -> engineers only; no leader, and engineers see no leadership meeting
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -21,7 +22,7 @@ FAILS = []
 
 
 def psql(sql, user="postgres", db=DB, ok=True):
-    r = subprocess.run(["finch", "exec", "-i", "leadership-pg", "psql", "-X", "-At", "-F", "|", "-v", "ON_ERROR_STOP=1",
+    r = subprocess.run([os.environ.get("CTR", "finch"), "exec", "-i", "leadership-pg", "psql", "-X", "-At", "-F", "|", "-v", "ON_ERROR_STOP=1",
                         "-U", user, "-d", db], input=sql, capture_output=True, text=True)
     if ok and r.returncode:
         sys.exit(f"psql as {user} failed:\n{sql[:300]}\n{r.stderr[-800:]}")
