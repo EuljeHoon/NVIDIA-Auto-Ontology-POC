@@ -5,73 +5,104 @@
 <title>Leadership meeting answers by attendance — Auto-Ontology PoC</title>
 <!-- Keys: ←/→ or space to move, N toggles speaker notes, Esc closes a detail panel. Click any diagram box for details. -->
 <style>
-  :root { --ink:#1b1f24; --mute:#5b6570; --line:#d8dde3; --acc:#76b900; --acc2:#1f6feb; --bad:#c62828; --ok:#2e7d32; --mid:#b26a00; --bg:#fff; }
+  /* Bobcat brand theme. Tokens follow the Bobcat Global Brand Guide (hex is authoritative).
+     Tan 25% and Tan 35% are tints of Tan for light surfaces. */
+  :root {
+    --bobcat-orange:#FF3600; --bobcat-black:#000000; --bobcat-white:#FFFFFF;
+    --bobcat-tan:#C9C4BD; --bobcat-charcoal:#323E48; --bobcat-gull-wing-gray:#A3AAAE;
+    --bobcat-font-sans:"Helvetica Neue", Helvetica, Arial, sans-serif;
+    --bobcat-font-condensed:"Helvetica Neue Condensed", "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+    --ink:var(--bobcat-black); --mute:var(--bobcat-charcoal); --line:var(--bobcat-tan);
+    --acc:var(--bobcat-orange); --bg:var(--bobcat-white);
+    --tint:rgba(201,196,189,.25); --tint2:rgba(201,196,189,.35);
+  }
   * { box-sizing:border-box; }
-  html,body { margin:0; height:100%; background:#22262b; font-family:"Segoe UI",system-ui,sans-serif; color:var(--ink); }
+  html,body { margin:0; height:100%; background:var(--bobcat-black); font-family:var(--bobcat-font-sans); color:var(--ink); }
   #stage { position:absolute; width:1280px; height:720px; left:50%; top:50%; transform-origin:center; }
   section { position:absolute; inset:0; background:var(--bg); padding:44px 60px 40px; display:none; overflow:hidden; }
   section.on { display:block; }
   section::after { content:attr(data-n); position:absolute; right:24px; bottom:14px; color:var(--mute); font-size:13px; }
-  h1 { font-size:44px; margin:0 0 12px; } h2 { font-size:32px; margin:0 0 6px; }
+  /* Headlines: heavy, uppercase, condensed where the font has it. No faked condensing. */
+  h1,h2,h3 { font-family:var(--bobcat-font-condensed); font-stretch:condensed; font-weight:900; text-transform:uppercase; line-height:1.02; letter-spacing:0; }
+  h1 { font-size:48px; margin:0 0 16px; } h2 { font-size:34px; margin:0 0 12px; }
+  h1 .o { color:var(--bobcat-orange); }
   .sub { color:var(--mute); font-size:18px; margin:0 0 20px; }
-  .bar { height:5px; width:90px; background:var(--acc); margin:0 0 18px; }
+  .bar { height:6px; width:90px; background:var(--acc); margin:0 0 18px; }
   p,li { font-size:19px; line-height:1.4; } ul { margin:6px 0; padding-left:22px; } li { margin:3px 0; }
   .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } .cols3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; }
-  .card { border:1px solid var(--line); border-radius:10px; padding:14px 18px; }
-  .card h3 { margin:0 0 6px; font-size:20px; }
-  .pro h3 { color:var(--ok); } .con h3 { color:var(--bad); }
+  .card { border:1px solid var(--line); border-radius:4px; padding:14px 18px; }
+  .card h3 { margin:0 0 6px; font-size:22px; }
+  .pro { border-top:5px solid var(--bobcat-charcoal); } .con { border-top:5px solid var(--bobcat-orange); }
+  .pro h3 { color:var(--bobcat-charcoal); } .con h3 { color:var(--bobcat-orange); }
   .small li, .small p { font-size:16px; } .tiny { font-size:13px; color:var(--mute); }
   table { border-collapse:collapse; width:100%; font-size:17px; }
   th,td { border-bottom:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
-  th { background:#f4f6f8; }
-  .g { color:var(--ok); font-weight:600; } .r { color:var(--bad); font-weight:600; } .y { color:var(--mid); font-weight:600; }
-  .ours { background:#f3f9e8; }
-  code { font-family:Consolas,monospace; font-size:.9em; background:#f1f3f5; padding:1px 5px; border-radius:4px; }
+  th { background:var(--bobcat-charcoal); color:var(--bobcat-white); font-size:15px; font-weight:700; text-transform:uppercase; letter-spacing:.02em; }
+  th.ours { background:var(--bobcat-orange); color:var(--bobcat-black); }
+  /* Status cells carry a glyph so meaning never rests on color alone. */
+  .g,.r,.y { font-weight:600; }
+  .g { color:var(--bobcat-charcoal); } .r { color:var(--bobcat-black); } .y { color:var(--bobcat-charcoal); font-weight:500; }
+  .g::before { content:"\2713\00a0"; color:var(--bobcat-charcoal); font-weight:900; }
+  .r::before { content:"\2715\00a0"; color:var(--bobcat-orange); font-weight:900; }
+  .y::before { content:"~\00a0"; color:var(--bobcat-charcoal); font-weight:900; }
+  td.ours { background:var(--tint2); }
+  code { font-family:Consolas,monospace; font-size:.9em; background:var(--tint2); padding:1px 5px; border-radius:3px; }
   .mermaid { display:flex; justify-content:center; margin:0; } .mermaid svg { width:100%; height:auto; max-height:520px; }
-  .mermaid .nodeLabel, .mermaid .edgeLabel { font-size:16px; } .mermaid .cluster-label .nodeLabel { font-weight:600; }
+  .mermaid .nodeLabel, .mermaid .edgeLabel { font-size:16px; } .mermaid .cluster-label .nodeLabel { font-weight:700; }
   .mermaid .node { cursor:pointer; }
-  .hint { color:var(--acc2); font-size:14px; }
-  .notes { display:none; position:absolute; left:0; right:0; bottom:0; background:#fffbe6; border-top:2px solid #e6c200; padding:10px 60px; font-size:15px; max-height:45%; overflow:auto; }
+  .mermaid .node:hover rect, .mermaid .node:hover polygon, .mermaid .node:hover path { stroke:var(--bobcat-orange); }
+  .hint { color:var(--bobcat-charcoal); font-size:14px; font-weight:600; }
+  .notes { display:none; position:absolute; left:0; right:0; bottom:0; background:var(--bobcat-charcoal); color:var(--bobcat-white); border-top:4px solid var(--bobcat-orange); padding:10px 60px; font-size:15px; max-height:45%; overflow:auto; }
+  .notes p, .notes li { font-size:15px; }
   body.shownotes .notes { display:block; }
-  #scrim { display:none; position:absolute; inset:0; background:rgba(20,24,30,.45); z-index:4; }
+  #scrim { display:none; position:absolute; inset:0; background:rgba(0,0,0,.6); z-index:4; }
   #scrim.on { display:block; }
   #panel { display:none; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:860px; max-height:560px;
-           background:#fff; border:2px solid var(--acc2); border-radius:12px; padding:20px 28px 18px; overflow:auto; z-index:5;
-           box-shadow:0 12px 40px rgba(0,0,0,.35); box-sizing:border-box; }
-  #panel.on { display:block; } #panel h3 { margin:0 0 8px; font-size:21px; padding-right:30px; }
+           background:var(--bobcat-white); border:3px solid var(--bobcat-black); border-top:8px solid var(--bobcat-orange); border-radius:4px; padding:20px 28px 18px; overflow:auto; z-index:5;
+           box-sizing:border-box; }
+  #panel.on { display:block; } #panel h3 { margin:0 0 8px; font-size:24px; padding-right:30px; }
   #panel li, #panel p { font-size:17px; line-height:1.45; } #panel ul { margin:4px 0; } #panel li { margin:2px 0; }
-  #panel .x { position:absolute; right:14px; top:8px; font-size:24px; cursor:pointer; color:var(--mute); }
-  #panel .eg { background:#f3f8ea; border-left:4px solid var(--ok); border-radius:4px; padding:8px 14px; margin:12px 0 0; font-size:16px; line-height:1.55; }
-  #panel .eg b { color:var(--ok); }
+  #panel .x { position:absolute; right:14px; top:8px; font-size:24px; cursor:pointer; color:var(--bobcat-black); }
+  #panel .eg { background:var(--tint2); border-left:5px solid var(--bobcat-orange); border-radius:2px; padding:8px 14px; margin:12px 0 0; font-size:16px; line-height:1.55; }
+  #panel .eg b { color:var(--bobcat-black); }
   .detail { display:none; }
   .big { font-size:26px; line-height:1.5; }
   .step { display:grid; grid-template-columns:70px 1fr 240px; gap:10px; border-bottom:1px solid var(--line); padding:5px 0; font-size:16px; align-items:start; }
-  .step b { color:var(--acc2); }
+  .step b { color:var(--bobcat-black); }
   .stairs { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; align-items:end; height:405px; }
   .stairs .col { display:flex; flex-direction:column; justify-content:flex-end; height:100%; }
-  .stairs .what { border:1px solid var(--line); border-radius:8px 8px 0 0; border-bottom:none; padding:7px 9px; font-size:13.5px; line-height:1.35; background:#fff; }
+  .stairs .what { border:1px solid var(--line); border-radius:4px 4px 0 0; border-bottom:none; padding:7px 9px; font-size:13.5px; line-height:1.35; background:var(--bobcat-white); }
   .stairs .what b { display:block; font-size:15px; color:var(--ink); }
   .stairs .what ul { margin:2px 0 0; padding-left:14px; } .stairs .what li { font-size:12.5px; margin:1px 0; line-height:1.25; }
   .stairs .what .who { color:var(--mute); font-size:12.5px; margin:2px 0 4px; }
-  .stairs .tread { color:#fff; font-size:12.5px; font-weight:600; padding:6px 8px; display:flex; align-items:flex-start; }
-  .stairs .l1 { height:38px; background:#5a8f00; } .stairs .l2 { height:88px; background:#3d6fb0; } .stairs .l3 { height:138px; background:#24456e; }
+  .stairs .tread { font-size:12.5px; font-weight:700; padding:6px 8px; display:flex; align-items:flex-start; }
+  .stairs .l1 { height:38px; background:var(--bobcat-gull-wing-gray); color:var(--bobcat-black); }
+  .stairs .l2 { height:88px; background:var(--bobcat-charcoal); color:var(--bobcat-white); }
+  .stairs .l3 { height:138px; background:var(--bobcat-orange); color:var(--bobcat-black); }
   .stairs-dir { display:grid; grid-template-columns:1fr 1fr; font-size:14px; color:var(--mute); margin-top:6px; }
   .stairs-dir span:last-child { text-align:right; }
-  .standups { margin-top:4px; border-left:4px solid #8a5a00; background:#fbf6ec; padding:5px 10px; font-size:13px; line-height:1.35; }
+  .standups { margin-top:4px; border-left:5px solid var(--bobcat-orange); background:var(--tint); padding:5px 10px; font-size:13px; line-height:1.35; }
   .stairs { position:relative; }
   .people { position:absolute; top:0; right:0; width:auto; font-size:12.5px; }
   .people td { padding:2px 4px; border-bottom:1px solid var(--line); line-height:1.25; }
   .people td:first-child { font-weight:600; white-space:nowrap; }
+  /* Title slide: black surface, white first line, Orange second line. */
+  section.title { background:var(--bobcat-black); color:var(--bobcat-white); }
+  section.title h1 { color:var(--bobcat-white); }
+  section.title .sub { color:var(--bobcat-gull-wing-gray); }
+  section.title .tiny { color:var(--bobcat-gull-wing-gray); }
+  section.title::after { color:var(--bobcat-gull-wing-gray); }
 </style>
 </head>
 <body>
 <div id="stage">
 
 <!-- 1 -->
-<section>
+<section class="title">
   <div style="margin-top:150px">
     <div class="bar"></div>
-    <h1>Answering leadership questions from meeting transcripts</h1>
+    <h1>Answering leadership questions<br><span class="o">from meeting transcripts</span></h1>
     <p class="sub" style="font-size:22px">Why we chose NVIDIA Auto-Ontology on permission-restricted extracted facts over a knowledge graph or hybrid search</p>
     <p class="tiny" style="font-size:16px">PoC · fictional data (Service.AI: five leadership meetings, ten engineering standups, twelve people)</p>
   </div>
@@ -144,13 +175,12 @@
       <li><b>Unplanned questions:</b> people, systems and topics can be nodes, so questions nobody planned for work better</li>
     </ul></div>
     <div class="card con"><h3>Why it fits leadership meetings poorly</h3><ul class="small">
-      <li><b>Access:</b> needs a paid tier (Aura Business Critical from ~$290/month)<sup>[2]</sup>, plus level flags copied onto every node. Postgres row-level security is free and works from attendance directly. GraphRAG-style summaries<sup>[1]</sup> mix meetings, so they leak.</li>
-      <li><b>Constant change:</b> every hop must keep only edges that are current and visible to the asker. Each extra condition is another way to fail silently: an old number, or a fact from a meeting they weren't in.</li>
-      <li><b>Correctness:</b> best LLM 61.6% on text-to-Cypher<sup>[4]</sup> vs. best system 83.4% on text-to-SQL<sup>[5]</sup> (different benchmarks). A wrong query gives a confident wrong answer.</li>
+      <li><b>Current, per person:</b> "current" is the newest value you're cleared to know: after D5, Ana 50 dealers, Elena still 20. Neo4j must store a copy per person and keep it in sync, or the LLM computes it in each Cypher query, where a small slip gives a confident wrong answer.</li>
+      <li><b>Access is a copied label:</b> rules check a property on each node<sup>[2]</sup>, so attendance must be copied onto every item. A wrong label leaks it. Paid tier only (~$290/month).</li>
     </ul></div>
   </div>
-  <p style="margin-top:16px; font-size:19px"><b>Postgres enforces access and current state for free, so the LLM never has to work out who can see what, or which value is current.</b></p>
-  <aside class="notes">The graph itself isn't the problem; we still store a graph (fact_links and decision threads). Building it costs about the same either way: one LLM extraction per meeting, and both need entity resolution. The 1000× figure applies to GraphRAG's summaries, not to Neo4j. Traversal speed isn't the issue either: on threads of three to five decisions, Cypher's REPLACES* and our recursive decision_threads both take milliseconds. Neo4j pulls ahead only on deep, branching traversals. The problem is that access and history become filters the LLM must get right in every query.</aside>
+  <p style="margin-top:16px; font-size:19px"><b>Neo4j can do this, but leaves access to copied labels and "current" to every LLM-written query. Postgres enforces both from one rule over attendance, for free.</b></p>
+  <aside class="notes">Current doesn't mean the newest value; it means the newest value you're cleared to know. Elena isn't cleared for D5, so telling her 50 would leak D5; her correct answer is 20 until the change reaches a meeting at her level. That differs per person, so either you store a copy for every person and keep them all in sync (every new meeting, every undo), or you compute it when they ask. We compute it: the *_current views run under the asker's own row-level security. In Cypher, computing it means the LLM writes the undo check, latest-change-wins and status filter into every query; a MATCH instead of OPTIONAL MATCH, or a reversed arrow, returns plausible wrong rows, not an error. Neo4j can enforce our access rule if every node and edge is labelled correctly from attendance. The point is fewer ways to fail: one rule in Postgres versus a copy on every item, where a wrong copy leaks the item (a missing one leaks too if the rules use DENY, which fails open; with grant-only rules it hides the item instead). Changing the rule (say, adding departments) is one function in Postgres and a re-label of everything in Neo4j. If asked about the paid tier: if we already have an Enterprise license, that cost goes away, but the copied-label problem doesn't. The stronger point is "current": even with perfect labels, the LLM still writes the replace-and-keep-latest logic in each Cypher query; our *_current views do it once, per person. On correctness benchmarks: CypherBench's best was 61.6% (one model, 2024)[4] and BIRD's best text-to-SQL system 83.4% (2026)[5]. Different benchmarks, so treat it as a rough direction only. The graph itself isn't the problem; we still store one (fact_links and decision threads). Traversal speed isn't the issue either: on threads of three to five decisions, Cypher and our recursive decision_threads both take milliseconds. The 1000× figure applies to GraphRAG summaries, not to Neo4j. If someone suggests GraphRAG: its community summaries mix several meetings[1], so they either leak or must be hidden from anyone not cleared for all of them.</aside>
 </section>
 
 <!-- 4 -->
@@ -402,7 +432,7 @@ flowchart TB
   <h2>Sources</h2><div class="bar"></div>
   <ol class="small" style="font-size:16px">
     <li>Edge et al., <i>From Local to Global: A Graph RAG Approach to Query-Focused Summarization</i>, arXiv:2404.16130 (2024)</li>
-    <li>Neo4j Operations Manual, "Manage privileges": RBAC on Enterprise / Aura Business Critical; the <code>FOR</code>-pattern (property-based) entity is not supported for writes. neo4j.com/pricing, accessed Nov 2026: Business Critical from $0.20/GB/hour, 2 GB minimum (≈$290/month)</li>
+    <li>Neo4j Operations Manual, "Manage privileges": RBAC on Enterprise / Aura Business Critical; the <code>FOR</code>-pattern (property-based) entity is not supported for writes. "Property-based access control": "Each property-based privilege can only be restricted by a single property"; a <code>DENY</code> rule "fails open when its criteria cannot be evaluated". neo4j.com/pricing, accessed Nov 2026: Business Critical from $0.20/GB/hour, 2 GB minimum (≈$290/month)</li>
     <li>Microsoft Research blog, <i>LazyGraphRAG</i> (2024): "indexing costs are identical to vector RAG and 0.1% of the costs of full GraphRAG"</li>
     <li>Feng et al., <i>CypherBench</i>, arXiv:2412.18702: best model, Claude 3.5 Sonnet, 61.58% execution accuracy; no model under 10B params above 20%</li>
     <li>BIRD text-to-SQL leaderboard (bird-bench.github.io), accessed Nov 2026: top test-set execution accuracy 83.40%; human 92.96%</li>
@@ -4229,7 +4259,10 @@ globalThis["mermaid"] = globalThis.__esbuild_esm_mermaid_nm["mermaid"].default;
   const S = [...document.querySelectorAll('section')]; let i = 0;
   S.forEach((s, k) => s.dataset.n = (k + 1) + ' / ' + S.length);
   const M = window.mermaid;
-  if (M) M.initialize({ startOnLoad:false, securityLevel:'loose', theme:'neutral', flowchart:{ htmlLabels:true, curve:'basis' }, themeVariables:{ fontSize:'16px' } });
+  if (M) M.initialize({ startOnLoad:false, securityLevel:'loose', theme:'base', flowchart:{ htmlLabels:true, curve:'basis' }, themeVariables:{ fontSize:'16px',
+    fontFamily:'"Helvetica Neue", Helvetica, Arial, sans-serif',
+    primaryColor:'#FFFFFF', primaryTextColor:'#000000', primaryBorderColor:'#323E48', lineColor:'#323E48', textColor:'#000000',
+    secondaryColor:'#C9C4BD', tertiaryColor:'#FFFFFF', clusterBkg:'#F2F0EF', clusterBorder:'#A3AAAE', edgeLabelBackground:'#FFFFFF' } });
   const fit = () => { const st = document.getElementById('stage'); st.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth / 1280, innerHeight / 720)})`; };
   function go(n) {
     i = Math.max(0, Math.min(S.length - 1, n)); S.forEach(s => s.classList.remove('on')); S[i].classList.add('on');
