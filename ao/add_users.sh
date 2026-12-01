@@ -5,6 +5,8 @@
 # All accounts share one password, kept in ao/.users.env (chmod 600, gitignored). Safe to rerun: existing accounts are skipped.
 # Usage: ./ao/add_users.sh [first-name ...]     default: karen elena luis ana priya
 set -euo pipefail
+# Git Bash: with MSYS_NO_PATHCONV=1 (e.g. from ~/.bashrc) Windows curl cannot open /dev/null or /tmp paths.
+unset MSYS_NO_PATHCONV
 cd "$(dirname "$0")"
 APP=http://localhost:3000
 users=("${@:-karen elena luis ana priya}"); read -r -a users <<< "${users[*]}"

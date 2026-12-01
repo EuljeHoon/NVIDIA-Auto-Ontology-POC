@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Bring up Auto-Ontology (git submodule ao/auto-ontology, pinned to c4495670) with Finch,
+# Bring up Auto-Ontology (git submodule ao/auto-ontology, pinned to c4495670) with Finch (or Docker: CTR=docker),
 # models on Bedrock via LiteLLM.
 # Usage: ./ao/up.sh            build if needed, write ao/.env if missing, start in order
 #        ./ao/up.sh --creds    only refresh the short-lived AWS credentials and restart LiteLLM
 # Secrets are generated into ao/.env (chmod 600, gitignored) and never printed.
 set -euo pipefail
+CTR="${CTR:-finch}"   # container CLI: finch (default) or docker; set CTR=docker to use Docker
+# Git Bash: with MSYS_NO_PATHCONV=1 (e.g. from ~/.bashrc) Windows git/docker get /c/... paths they cannot open.
+unset MSYS_NO_PATHCONV
 cd "$(dirname "$0")"
 export AO_SRC="$PWD/auto-ontology"
 gen() { uv run --no-project python -c 'import secrets;print(secrets.token_urlsafe(24))'; }
@@ -13,7 +16,7 @@ gen() { uv run --no-project python -c 'import secrets;print(secrets.token_urlsaf
 umask 077
 aws configure export-credentials --profile gdsdev --format env-no-export > .aws-creds.env
 if [ "${1:-}" = "--creds" ]; then
-  finch compose -f compose.yaml --env-file .env up -d --force-recreate litellm
+  $CTR compose -f compose.yaml --env-file .env up -d --force-recreate litellm
   exit 0
 fi
 
@@ -71,9 +74,9 @@ PER_USER_PG_LOGINS=karen@leadership-poc.local=u_p1,marcus@leadership-poc.local=u
 EOF
 chmod 600 .backend-users.env
 
-finch compose -f compose.yaml --env-file .env build auto-ontology-migrate frontend-migrate
-finch compose -f compose.yaml --env-file .env up -d postgres litellm
-for _ in $(seq 1 30); do finch exec ao-postgres pg_isready -q 2>/dev/null && break; sleep 1; done
-finch compose -f compose.yaml --env-file .env up auto-ontology-migrate frontend-migrate   # one-shot, in foreground
-finch compose -f compose.yaml --env-file .env up -d ingestion-service auto-ontology auto-ontology-frontend
+$CTR compose -f compose.yaml --env-file .env build auto-ontology-migrate frontend-migrate
+$CTR compose -f compose.yaml --env-file .env up -d postgres litellm
+for _ in $(seq 1 30); do $CTR exec ao-postgres pg_isready -q 2>/dev/null && break; sleep 1; done
+$CTR compose -f compose.yaml --env-file .env up auto-ontology-migrate frontend-migrate   # one-shot, in foreground
+$CTR compose -f compose.yaml --env-file .env up -d ingestion-service auto-ontology auto-ontology-frontend
 echo "Auto-Ontology UI on http://localhost:3000 (admin login is in ao/.env)"
