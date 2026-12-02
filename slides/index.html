@@ -40,12 +40,19 @@
   th,td { border-bottom:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
   th { background:var(--bobcat-charcoal); color:var(--bobcat-white); font-size:15px; font-weight:700; text-transform:uppercase; letter-spacing:.02em; }
   th.ours { background:var(--bobcat-orange); color:var(--bobcat-black); }
-  /* Status cells carry a glyph so meaning never rests on color alone. */
-  .g,.r,.y { font-weight:600; }
-  .g { color:var(--bobcat-charcoal); } .r { color:var(--bobcat-black); } .y { color:var(--bobcat-charcoal); font-weight:500; }
-  .g::before { content:"\2713\00a0"; color:var(--bobcat-charcoal); font-weight:900; }
-  .r::before { content:"\2715\00a0"; color:var(--bobcat-orange); font-weight:900; }
-  .y::before { content:"~\00a0"; color:var(--bobcat-charcoal); font-weight:900; }
+  /* Comparison table: one mark and a short label per cell. The glyph carries the meaning, color reinforces it. */
+  .mk { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; font-size:16px; font-weight:900; margin-right:9px; flex:none; }
+  .mk.ok { background:#1E8E3E; color:var(--bobcat-white); }
+  .mk.mid { background:#F2B705; color:var(--bobcat-black); }
+  .mk.no { background:#C62828; color:var(--bobcat-white); }
+  table.cmp { table-layout:fixed; font-size:18px; }
+  table.cmp th, table.cmp td { padding:11px 12px; vertical-align:middle; }
+  table.cmp td .mk { vertical-align:middle; }
+  table.cmp th[scope=row] { background:none; color:var(--ink); text-transform:none; font-size:18px; letter-spacing:0; }
+  table.cmp tr:nth-child(4) th, table.cmp tr:nth-child(4) td { border-bottom:3px solid var(--bobcat-charcoal); }
+  .legend { font-size:15px; color:var(--mute); margin-top:14px; display:flex; align-items:center; gap:4px; }
+  .legend .mk { width:22px; height:22px; font-size:13px; margin:0 4px 0 10px; }
+  .legend .mk:first-child { margin-left:0; }
   td.ours { background:var(--tint2); }
   code { font-family:Consolas,monospace; font-size:.9em; background:var(--tint2); padding:1px 5px; border-radius:3px; }
   .mermaid { display:flex; justify-content:center; margin:0; } .mermaid svg { width:100%; height:auto; max-height:520px; }
@@ -207,17 +214,19 @@
 <!-- 5 -->
 <section>
   <h2>Comparison: best of both</h2><div class="bar"></div>
-  <table>
-    <tr><th>Rule</th><th>Knowledge graph</th><th>Hybrid search</th><th class="ours">Auto-Ontology + extracted facts (ours)</th></tr>
-    <tr><td>Access</td><td class="y">Paid tier (~$290/month and up); level flags copied onto every node</td><td class="y">Strong if filtered before retrieval</td><td class="ours g">Strong and free: Postgres RLS on attendance, runs as the asker's own login</td></tr>
-    <tr><td>Constant change</td><td class="y">Every query must filter for current, visible edges</td><td class="r">Weak</td><td class="ours g">Strong: append-only events, <code>is_current</code>, decision threads</td></tr>
-    <tr><td>Correctness</td><td class="y">Complete for what was extracted; text-to-Cypher less accurate</td><td class="y">Partial: top-k can miss items in counts and lists</td><td class="ours g">Complete for what was extracted; SQL over simple views</td></tr>
-    <tr><td>Cite the source</td><td class="y">Per edge, if you build it</td><td class="g">Native (chunks)</td><td class="ours y">Every row stores its quote; AO chat doesn't show it yet</td></tr>
-    <tr><td>Relations between facts</td><td class="g">Strong</td><td class="r">Weak</td><td class="ours y">Good: <code>fact_links</code> between facts; no entity graph</td></tr>
-    <tr><td>Unanticipated questions</td><td class="y">Medium</td><td class="g">Strong</td><td class="ours r">Weak: only what the schema captured</td></tr>
-    <tr><td>Build / run cost</td><td class="y">Medium: LLM extraction per meeting; Aura bills by memory (GraphRAG summaries ≈1000× vector RAG to index<sup>[3]</sup>)</td><td class="g">Low to build</td><td class="ours y">Medium: two LLM calls per meeting; people check only flagged changes</td></tr>
+  <table class="cmp">
+    <colgroup><col style="width:27%"><col style="width:24.3%"><col style="width:24.3%"><col style="width:24.4%"></colgroup>
+    <tr><th></th><th>Knowledge graph</th><th>Hybrid search</th><th class="ours">Ours (Auto-Ontology)</th></tr>
+    <tr><th scope="row">Access by attendance</th><td><span class="mk mid">~</span>Paid tier, copied labels</td><td><span class="mk mid">~</span>Only if pre-filtered</td><td class="ours"><span class="mk ok">&#10003;</span>Enforced by Postgres</td></tr>
+    <tr><th scope="row">Current answer</th><td><span class="mk mid">~</span>Every query must filter</td><td><span class="mk no">&#10005;</span>Guesses which is newer</td><td class="ours"><span class="mk ok">&#10003;</span>Built in</td></tr>
+    <tr><th scope="row">Complete counts and lists</th><td><span class="mk mid">~</span>Cypher less reliable</td><td><span class="mk mid">~</span>Top-k misses items</td><td class="ours"><span class="mk ok">&#10003;</span>Exact SQL</td></tr>
+    <tr><th scope="row">Cites the source</th><td><span class="mk mid">~</span>If you build it</td><td><span class="mk ok">&#10003;</span>Built in</td><td class="ours"><span class="mk mid">~</span>Stored, not in chat yet</td></tr>
+    <tr><th scope="row">Relations between facts</th><td><span class="mk ok">&#10003;</span>Full graph</td><td><span class="mk no">&#10005;</span>None</td><td class="ours"><span class="mk mid">~</span>Links, no entity graph</td></tr>
+    <tr><th scope="row">Unplanned questions</th><td><span class="mk mid">~</span>Medium</td><td><span class="mk ok">&#10003;</span>Any question</td><td class="ours"><span class="mk no">&#10005;</span>Schema only</td></tr>
+    <tr><th scope="row">Build and run cost</th><td><span class="mk mid">~</span>Extraction + paid tier</td><td><span class="mk ok">&#10003;</span>Low</td><td class="ours"><span class="mk mid">~</span>Extraction per meeting</td></tr>
   </table>
-  <aside class="notes">The key idea: put the structure (the graph) and the rules (access, history) in Postgres, where the database enforces them rather than the LLM. Auto-Ontology then gives the LLM a map of that structure, so it writes correct SQL. That covers KG's weaknesses (access, time, Cypher) and hybrid's weaknesses (correctness, current state, relations).</aside>
+  <p class="legend"><span class="mk ok">&#10003;</span>Strong <span class="mk mid">~</span>Partial <span class="mk no">&#10005;</span>Weak &nbsp;·&nbsp; The first three rows decide whether an answer is safe and correct.</p>
+  <aside class="notes">The key idea: put the structure (the graph) and the rules (access, history) in Postgres, where the database enforces them rather than the LLM. Auto-Ontology then gives the LLM a map of that structure, so it writes correct SQL. That covers the knowledge graph's weaknesses (access labels copied onto every node on a paid tier, "current" filters in every LLM-written Cypher query, text-to-Cypher accuracy) and hybrid search's weaknesses (top-k misses items in counts and lists, it can't tell 20 dealers from 50, weak relations). Details if asked: access is Postgres RLS on attendance and runs as the asker's own login; current state comes from append-only events, <code>is_current</code> and decision threads; every row stores its quote, but Auto-Ontology chat doesn't show it yet. Knowledge graph cost: Aura bills by memory, and GraphRAG summaries cost about 1000× vector RAG to index [3].</aside>
 </section>
 
 <!-- 6 -->
@@ -392,22 +401,6 @@ flowchart TB
 
 <!-- 11 -->
 <section>
-  <h2>How this covers both options' weaknesses</h2><div class="bar"></div>
-  <table>
-    <tr><th>Weakness</th><th>Where</th><th>How we cover it</th></tr>
-    <tr><td>Access needs a paid tier and flags on every node</td><td>KG</td><td>Postgres RLS on attendance for every row; queries run as the asker's own login</td></tr>
-    <tr><td>Versioning edges / rebuilding the graph</td><td>KG</td><td>Append-only events and links; current state is a view</td></tr>
-    <tr><td>Text-to-Cypher reliability</td><td>KG</td><td>SQL, guided by a map of terms and joins built from our table descriptions</td></tr>
-    <tr><td>Access and "current" filters in every query</td><td>KG</td><td>RLS and the <code>*_current</code> views apply them; the LLM only queries current, visible rows</td></tr>
-    <tr><td>Top-k misses: incomplete counts and lists</td><td>Hybrid</td><td>Answers are SQL over rows: <code>count(*)</code> is exact</td></tr>
-    <tr><td>Can't tell which value is current</td><td>Hybrid</td><td>Measures + <code>is_current</code>: 50 dealers for Ana after D5, never 20; the daily view keeps a corrected day's latest number</td></tr>
-    <tr><td>Weak relations between entities</td><td>Hybrid</td><td><code>fact_links</code> and decision threads; joins walk them</td></tr>
-    <tr><td>No audit trail</td><td>Hybrid</td><td>Every row has a quote, run id and provenance (<code>llm_extracted</code>, <code>auto_rule</code>, <code>reviewer</code>); undo keeps history</td></tr>
-  </table>
-</section>
-
-<!-- 12 -->
-<section>
   <h2>Our weaknesses: what this costs</h2><div class="bar"></div>
   <div class="cols">
     <div class="card con"><h3>Design costs</h3><ul class="small">
@@ -420,14 +413,13 @@ flowchart TB
       <li><b>News lags</b> by design: Elena still sees 20 dealers until D5's news is reported in one of her meetings.</li>
       <li>Projects rely on Teams channels; meetings outside a channel fall back to name similarity.</li>
       <li>The catalog sees only director meetings, so terms and sample values never reflect VP, CEO or standup content. The daily-numbers view is catalogued from its comments alone.</li>
-      <li>We rely on Auto-Ontology's sign-in and on two upstream function names (the wrapper fails closed if they change). PoC logins share one password.</li>
-      <li>Transcripts are LLM-written; real speech-to-text will fail exact-quote matching more often.</li>
+      <li>We rely on Auto-Ontology's sign-in and on two of its internal function names. If an upgrade renames them, chat stops answering rather than answering as the wrong person.</li>
     </ul></div>
   </div>
   <p class="small" style="margin-top:12px"><b>Mitigation:</b> add hybrid search over the same chunks as a fallback for "why" questions, filtered by the same attendance rule. Chunks are already stored per meeting.</p>
 </section>
 
-<!-- 13 -->
+<!-- 12 -->
 <section>
   <h2>Sources</h2><div class="bar"></div>
   <ol class="small" style="font-size:16px">
