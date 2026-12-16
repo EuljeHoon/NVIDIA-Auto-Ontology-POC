@@ -197,6 +197,8 @@ What needs work:
 
 The scripts call `finch`. If the Finch VM won't start (on one corporate laptop `finch vm init` created the WSL distro but never finished provisioning, so `finch version` failed with `Permission denied (publickey)`), Docker Desktop runs the same compose files. Nothing in the repo is changed; a `finch` wrapper forwards to `docker`.
 
+**Shortcut: `CTR=docker`.** `Taskfile.yml`, `ao/up.sh`, `ao/pgadmin.sh`, `poc/db_setup.sh` and `poc/test_db.py` read the container CLI from `CTR` (default `finch`). In Git Bash, `task up CTR=docker` runs the whole stack on Docker with no wrapper, or `export CTR=docker` once per session (it also covers `./ao/up.sh` and `./poc/db_setup.sh` run by hand). The wrapper below is only needed for plain `finch ...` commands you type yourself. Not run end to end on Docker.
+
 **Needs:** Docker Desktop running (`docker version` shows a Server), Git for Windows (use **Git Bash**, not the `bash.exe` on PATH, which is the WSL launcher), `uv`, the AWS CLI, and `aws sso login` for the `gdsdev` profile.
 
 1. **Make a `finch` wrapper** outside the repo (PowerShell, once):

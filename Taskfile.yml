@@ -8,9 +8,11 @@ vars:
   # One per level: Priya (engineer), Ana (director), Luis (senior director), Elena (VP), Karen (CEO). Each
   # sees the meetings they or someone at their level attended. Override: task compare PEOPLE="P8 P10"
   PEOPLE: '{{.PEOPLE | default "P11 P8 P7 P4 P1"}}'
-  PSQL: finch exec leadership-pg psql -X -At -U postgres -d leadership
+  CTR: '{{.CTR | default "finch"}}'         # container CLI: finch (default) or docker. task up CTR=docker
+  PSQL: '{{.CTR}} exec leadership-pg psql -X -At -U postgres -d leadership'
 
 env:
+  CTR: '{{.CTR}}'                           # exported so ./ao/up.sh, ./poc/db_setup.sh and nested tasks use the same CLI
   AO_SRC: '{{.ROOT_DIR}}/ao/auto-ontology'  # ao/compose.yaml needs it, even to stop
 
 tasks:
@@ -18,26 +20,26 @@ tasks:
   up:
     desc: Start everything (facts Postgres, then Auto-Ontology). Data is kept.
     cmds:
-      - ./poc/db_setup.sh
-      - ./ao/up.sh
+      - bash ./poc/db_setup.sh
+      - bash ./ao/up.sh
 
   down:
     desc: Remove all containers and free their ports. Volumes (data, accounts) and images are kept; `task up` recreates them.
     cmds:
       # `stop` is not enough: Finch keeps a stopped container's shim alive, and the shim holds its published port.
       # `down` without -v removes containers only, never volumes. AO first: it uses the db stack's network.
-      - finch compose -f ao/compose.yaml --env-file ao/.env down
-      - finch rm -f ao-pgadmin >/dev/null 2>&1 || true   # optional profile service, not covered by down above
-      - finch compose -f db/compose.yaml --env-file .env down
+      - $CTR compose -f ao/compose.yaml --env-file ao/.env down
+      - $CTR rm -f ao-pgadmin >/dev/null 2>&1 || true   # optional profile service, not covered by down above
+      - $CTR compose -f db/compose.yaml --env-file .env down
 
   creds:
     desc: Refresh the AWS SSO credentials (about every 8 hours) and restart LiteLLM
-    cmd: ./ao/up.sh --creds
+    cmd: bash ./ao/up.sh --creds
 
   status:
     desc: Which containers run, and which documents are in the facts database
     cmds:
-      - finch ps -a | grep -E "NAMES|leadership-pg|ao-" || true
+      - $CTR ps -a | grep -E "NAMES|leadership-pg|ao-" || true
       - |
         echo; echo "Documents loaded (doc, lowest attendee level, facts):"
         {{.PSQL}} -F ' ' -c "SELECT d.doc_id, m.classification,
@@ -52,7 +54,7 @@ tasks:
     desc: Wipe the facts database back to only the people (extraction files are kept)
     prompt: This deletes every ingested meeting, fact and review card. Continue?
     cmds:
-      - ./poc/db_setup.sh --recreate
+      - bash ./poc/db_setup.sh --recreate
       - task: ao:refresh
 
   test:
@@ -133,29 +135,29 @@ tasks:
     cmds:
       # Same function the ingestion service runs at startup and daily, called directly so it finishes before we compile.
       - >-
-        finch exec ao-ingestion python -c "from auto_ontology.connectors.registry import get_connectors;
+        $CTR exec ao-ingestion python -c "from auto_ontology.connectors.registry import get_connectors;
         from auto_ontology.ingestion_service.ingest import run_ingest;
         [run_ingest(c) for c in get_connectors()]; print('catalog refreshed')" 2>&1
         | grep -E "catalog refreshed|Data ingestion finished|Error"
-      - finch exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
+      - $CTR exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
 
   ao:rebuild:
     desc: Rebuild Auto-Ontology's ontology from scratch (after editing db/04_catalog.sql or a failed compile). About 1 minute
     cmds:
       # Upstream keeps existing descriptions on re-catalog (they count as curated), so changed comments need a reset.
       - >-
-        finch exec ao-ingestion python -c "from auto_ontology.dal.reset import delete_all_data;
+        $CTR exec ao-ingestion python -c "from auto_ontology.dal.reset import delete_all_data;
         from auto_ontology.connectors.registry import get_connectors;
         from auto_ontology.ingestion_service.ingest import run_ingest;
         delete_all_data('leadership'); [run_ingest(c) for c in get_connectors()]; print('catalog rebuilt')" 2>&1
         | grep -E "catalog rebuilt|Error"
-      - finch exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
+      - $CTR exec ao-backend python -m auto_ontology.semantic --database-name leadership 2>&1 | grep "Semantic calculation finished"
       - task: ao:prompt
 
   ao:prompt:
     desc: Load ao/custom_prompt.md as Auto-Ontology's custom chat prompt (Settings > Custom Prompts)
     cmd: >-
-      finch exec -i ao-backend python -c "import sys, psycopg;
+      $CTR exec -i ao-backend python -c "import sys, psycopg;
       from auto_ontology.infra.postgres import get_postgres_connection_string as cs;
       text = sys.stdin.read();
       c = psycopg.connect(cs()); c.execute('INSERT INTO frontend.prompts (id, content) VALUES (%s, %s)
@@ -164,15 +166,15 @@ tasks:
 
   ao:users:
     desc: Create Auto-Ontology sign-in accounts (default Karen, Elena, Luis, Ana, Priya); passwords go to ao/.users.env
-    cmd: ./ao/add_users.sh {{.CLI_ARGS}}
+    cmd: bash ./ao/add_users.sh {{.CLI_ARGS}}
 
   ao:pgadmin:
     desc: Optional pgAdmin web view of both databases on http://127.0.0.1:5050. STOP=1 stops it
-    cmd: ./ao/pgadmin.sh {{if eq .STOP "1"}}stop{{end}}
+    cmd: bash ./ao/pgadmin.sh {{if eq .STOP "1"}}stop{{end}}
 
   ao:logins:
     desc: Show which Postgres login each recent chat question ran as
-    cmd: finch logs ao-backend 2>&1 | grep -E "runs as Postgres login|No database login is mapped" | grep -v raise | tail -20
+    cmd: $CTR logs ao-backend 2>&1 | grep -E "runs as Postgres login|No database login is mapped" | grep -v raise | tail -20
 
   # --- Demos -----------------------------------------------------------------------------------
   demo:upto4:
